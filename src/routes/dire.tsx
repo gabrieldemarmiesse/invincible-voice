@@ -48,7 +48,7 @@ const LABELS: Record<Lang, {
   voiceUnavailable: string;
 }> = {
   fr: {
-    placeholder: "Quelques mots : je boire, je dormir…",
+    placeholder: "Quelques mots…",
     generate: "Générer",
     generating: "…",
     edit: "Éditer",
@@ -67,7 +67,7 @@ const LABELS: Record<Lang, {
     voiceUnavailable: "Voix non configurée, voir Paramètres",
   },
   en: {
-    placeholder: "e.g. me drink, me sleep…",
+    placeholder: "A few words…",
     generate: "Generate",
     generating: "…",
     edit: "Edit",
@@ -288,13 +288,6 @@ function DirePage() {
             value={lang}
             onChange={(v) => setLang(v as Lang)}
           />
-          <div className="flex flex-wrap gap-2">
-            {(lang === "fr" ? ["je boire", "je dormir"] : ["me drink", "me sleep"]).map((ex) => (
-              <button key={ex} type="button" onClick={() => setKeywords(ex)} className="chip">
-                {ex}
-              </button>
-            ))}
-          </div>
           <PillGroup
             options={[
               { value: "asis", label: lang === "fr" ? "Tel quel" : "As is" },

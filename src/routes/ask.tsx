@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppHeader, ModeTabs, PillGroup } from "@/components/Brand";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getExtraKnowledge } from "@/lib/knowledge-store";
 import { authFetch, ERROR_HINTS, ttsErrorMessage } from "@/lib/auth-fetch";
 import { recordWav } from "@/lib/record-wav";
@@ -32,17 +32,6 @@ type Message = {
   role: Role;
   content: string;
   edited?: boolean;
-};
-
-const SUGGESTIONS: Record<Lang, { label: string; prompt: string }[]> = {
-  fr: [
-    { label: "Comment vas-tu ?", prompt: "Comment vas-tu ?" },
-    { label: "Présentes toi stp ?", prompt: "Présentes toi stp ?" },
-  ],
-  en: [
-    { label: "How are you?", prompt: "How are you?" },
-    { label: "Can you introduce yourself, please?", prompt: "Can you introduce yourself, please?" },
-  ],
 };
 
 const LABELS = {
@@ -306,8 +295,6 @@ function Index() {
     cancelEdit(id);
   };
 
-  const suggestions = useMemo(() => SUGGESTIONS[lang], [lang]);
-
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader
@@ -372,14 +359,6 @@ function Index() {
               </div>
             </div>
           )}
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          {suggestions.map((s) => (
-            <button key={s.label} type="button" onClick={() => setInput(s.prompt)} className="chip">
-              {s.label}
-            </button>
-          ))}
         </div>
 
         <form onSubmit={onSubmit} className="composer mt-4">
