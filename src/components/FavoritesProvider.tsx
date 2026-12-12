@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { isFavoriteCategory, type FavoriteCategory } from "@/lib/favorite-categories";
 
 type Favorite = Tables<"user_favorites">;
 type FavoritesState = {
@@ -9,6 +10,7 @@ type FavoritesState = {
   pending: boolean;
   error: boolean;
   toggle: (sentence: string, mode: "dire" | "ask") => void;
+  setCategory: (id: string, category: FavoriteCategory) => void;
   retry: () => void;
 };
 const FavoritesContext = createContext<FavoritesState | null>(null);
@@ -34,16 +36,28 @@ export function FavoritesProvider({ userId, children }: { userId: string; childr
     },
     onSuccess: async () => { await client.invalidateQueries({ queryKey: key }); },
   });
+  const categoryMutation = useMutation({
+    mutationFn: async ({ id, category }: { id: string; category: FavoriteCategory }) => {
+      if (!isFavoriteCategory(category)) throw new Error("Invalid favorite category");
+      const { error } = await supabase.from("user_favorites").update({ category }).eq("id", id).eq("user_id", userId).select("id").single();
+      if (error) throw error;
+    },
+    onSuccess: async () => { await client.invalidateQueries({ queryKey: key }); },
+  });
+  const pending = query.isPending || mutation.isPending || categoryMutation.isPending;
+  const error = query.isError || mutation.isError || categoryMutation.isError;
+  const retry = () => { mutation.reset(); categoryMutation.reset(); void query.refetch(); };
   return (
     <FavoritesContext.Provider value={{
       items: query.data ?? [],
-      pending: query.isPending || mutation.isPending,
-      error: query.isError || mutation.isError,
-      toggle: (sentence, mode) => { if (!query.isPending && !query.isError && !mutation.isPending && sentence.trim()) mutation.mutate({ sentence, mode }); },
-      retry: () => { mutation.reset(); void query.refetch(); },
+      pending,
+      error,
+      toggle: (sentence, mode) => { if (!pending && !error && sentence.trim()) mutation.mutate({ sentence, mode }); },
+      setCategory: (id, category) => { if (!pending && !error) categoryMutation.mutate({ id, category }); },
+      retry,
     }}>
       {children}
-      {(query.isError || mutation.isError) && <div role="alert" className="mx-auto my-4 max-w-[1080px] px-5 text-[17px]">Les favoris n’ont pas pu être enregistrés ou chargés. <button type="button" className="btn btn-secondary" onClick={() => { mutation.reset(); void query.refetch(); }}>Réessayer</button></div>}
+      {error && <div role="alert" className="mx-auto my-4 max-w-[1080px] px-5 text-[17px]">Les favoris n’ont pas pu être enregistrés ou chargés. <button type="button" className="btn btn-secondary" onClick={retry}>Réessayer</button></div>}
     </FavoritesContext.Provider>
   );
 }

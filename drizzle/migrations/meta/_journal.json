@@ -22,6 +22,13 @@
       "when": 1797068264304,
       "tag": "0002_create_user_favorites",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797098975414,
+      "tag": "0003_add_favorite_categories",
+      "breakpoints": true
     }
   ]
 }

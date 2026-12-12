@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Classer les favoris en Urgence, Aides fréquentes, Loisirs et Divers ; changement, persistance, téléphone et protections de modification vérifiés.
+
 - [x] Mettre à jour le guide et son PDF avec les trois étapes des favoris ; page, affichage sur téléphone, PDF de sept pages et téléchargement vérifiés.
 
 - [x] Corriger le dépassement des limites de documents dans « Améliorer » et « Demandez-moi » ; limites testées et générations réelles vérifiées sur le compte concerné.

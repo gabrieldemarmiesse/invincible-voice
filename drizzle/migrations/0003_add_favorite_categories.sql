@@ -1,0 +1,3 @@
+ALTER TABLE public.user_favorites ADD COLUMN category text NOT NULL DEFAULT 'divers' CHECK (category IN ('urgence', 'aides_frequentes', 'loisirs', 'divers'));
+GRANT UPDATE (category) ON public.user_favorites TO authenticated;
+CREATE POLICY "Categorize own favorites" ON public.user_favorites FOR UPDATE TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
