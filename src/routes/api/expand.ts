@@ -2,8 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import "@tanstack/react-start";
 import { callUserAI, getUserContext, jsonResponse } from "@/lib/server-user";
 import { addReferenceDocuments, expandRequestSchema } from "@/lib/ai-input";
+import { germanLanguageInstruction, type Lang } from "@/lib/languages";
 
-function buildSystemPrompt(lang: "fr" | "en", length: "brief" | "long", name: string) {
+function buildSystemPrompt(lang: Lang, length: "brief" | "long", name: string) {
   const who = name || "l'utilisateur";
   const lengthRule =
     length === "brief"
@@ -48,7 +49,7 @@ EXAMPLES
 - "thanks sarah beautiful" → "Thank you Sarah, you are beautiful."
 - "call clément" → "I'd like to call Clément please."`;
 
-  return lang === "en" ? baseEn : baseFr;
+  return (lang === "en" ? baseEn : baseFr) + germanLanguageInstruction(lang);
 }
 
 export const Route = createFileRoute("/api/expand")({

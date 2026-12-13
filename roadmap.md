@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Ajouter l’allemand aux deux modes, aux validations et aux consignes de génération ; générations réelles, édition, plein écran et affichage sur téléphone vérifiés (à publier).
+
 - [x] Classer les favoris en Urgence, Aides fréquentes, Loisirs et Divers ; changement, persistance, téléphone et protections de modification vérifiés.
 
 - [x] Mettre à jour le guide et son PDF avec les trois étapes des favoris ; page, affichage sur téléphone, PDF de sept pages et téléchargement vérifiés.

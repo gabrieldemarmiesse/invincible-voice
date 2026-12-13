@@ -3,11 +3,12 @@ import { AppHeader, ModeTabs, PillGroup } from "@/components/Brand";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getExtraKnowledge } from "@/lib/knowledge-store";
 import { MAX_EXPAND_REFERENCE_CHARS } from "@/lib/ai-input";
-import { authFetch, ERROR_HINTS, ttsErrorMessage } from "@/lib/auth-fetch";
+import { authFetch, aiErrorHint, ttsErrorMessage } from "@/lib/auth-fetch";
 import FullscreenReader from "@/components/FullscreenReader";
 import { createVoicePlayer, type VoicePlayer } from "@/lib/streaming-voice";
 import { Button } from "@/components/ui/button";
 import { FavoriteStar } from "@/components/FavoritesProvider";
+import { LANGUAGE_OPTIONS, type Lang } from "@/lib/languages";
 
 export const Route = createFileRoute("/dire")({
   staticData: { sitemap: true },
@@ -25,7 +26,7 @@ export const Route = createFileRoute("/dire")({
 });
 
 type TtsState = "idle" | "loading" | "playing";
-type Lang = "fr" | "en";
+
 type Mode = "asis" | "improve";
 
 const LABELS: Record<Lang, {
@@ -84,6 +85,25 @@ const LABELS: Record<Lang, {
     error: "The sentence could not be generated. Please try again.",
     errorTTS: "The voice could not be generated.",
     voiceUnavailable: "Voice not set up, see Settings",
+  },
+  de: {
+    placeholder: "Ein paar Wörter…",
+    generate: "Generieren",
+    generating: "…",
+    edit: "Bearbeiten",
+    cancel: "Abbrechen",
+    save: "Speichern",
+    read: "▸ Vorlesen",
+    stop: "■ Stopp",
+    fullscreen: "⛶↻",
+    fullscreenPlain: "⛶",
+    close: "Schließen",
+    synth: "Spracherzeugung…",
+    edited: "· bearbeitet",
+    emptyHint: "Ihre Sätze erscheinen hier.",
+    error: "Der Satz konnte nicht generiert werden. Bitte versuchen Sie es erneut.",
+    errorTTS: "Die Stimme konnte nicht erzeugt werden.",
+    voiceUnavailable: "Stimme nicht eingerichtet, siehe Einstellungen",
   },
 };
 
@@ -176,8 +196,9 @@ function DirePage() {
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        if (err.error && ERROR_HINTS[err.error]) {
-          setError(ERROR_HINTS[err.error]);
+        const hint = err.error ? aiErrorHint(err.error, lang) : undefined;
+        if (hint) {
+          setError(hint);
           return;
         }
         throw new Error("expand");
@@ -273,7 +294,7 @@ function DirePage() {
       <AppHeader
         voiceName={voice?.name}
         voiceFailed={voiceFailed}
-        voiceLabel={lang === "fr" ? "Voix" : "Voice"}
+        voiceLabel={lang === "de" ? "Stimme" : lang === "fr" ? "Voix" : "Voice"}
         unavailableLabel={t.voiceUnavailable}
       />
       <ModeTabs active="dire" />
@@ -281,17 +302,14 @@ function DirePage() {
       <main className="mx-auto flex w-full max-w-[1080px] flex-1 flex-col px-5 pb-8 pt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PillGroup
-            options={[
-              { value: "fr", label: "Français" },
-              { value: "en", label: "English" },
-            ]}
+            options={LANGUAGE_OPTIONS}
             value={lang}
             onChange={(v) => setLang(v as Lang)}
           />
           <PillGroup
             options={[
-              { value: "asis", label: lang === "fr" ? "Tel quel" : "As is" },
-              { value: "improve", label: lang === "fr" ? "Améliorer" : "Improve" },
+              { value: "asis", label: lang === "de" ? "Unverändert" : lang === "fr" ? "Tel quel" : "As is" },
+              { value: "improve", label: lang === "de" ? "Verbessern" : lang === "fr" ? "Améliorer" : "Improve" },
             ]}
             value={mode}
             onChange={(v) => setMode(v as Mode)}
@@ -308,7 +326,7 @@ function DirePage() {
           {last && (
             <div className="anim-msg-in" key={last.id}>
               <div className="mb-3 text-[13px] font-semibold uppercase tracking-[0.18em]" style={{ color: "var(--muted)" }}>
-                {lang === "fr" ? "Mots-clés" : "Keywords"} : {last.keywords}
+                {lang === "de" ? "Stichwörter" : lang === "fr" ? "Mots-clés" : "Keywords"} : {last.keywords}
               </div>
               <div className="relative">
                 <div
@@ -349,7 +367,7 @@ function DirePage() {
                       onClick={() => setFullscreen({ text: last.sentence, rotated: false })}
                       title="Plein écran, dans le sens de lecture"
                     >
-                      {lang === "fr" ? "Plein écran" : "Full screen"}
+                      {lang === "de" ? "Vollbild" : lang === "fr" ? "Plein écran" : "Full screen"}
                     </button>
                     <button
                       type="button"
@@ -358,7 +376,7 @@ function DirePage() {
                       title="Plein écran retourné, pour la personne en face"
                       aria-label="Plein écran retourné, pour la personne en face"
                     >
-                      <span className="inline-block rotate-180">{lang === "fr" ? "Plein écran" : "Full screen"}</span>
+                      <span className="inline-block rotate-180">{lang === "de" ? "Vollbild" : lang === "fr" ? "Plein écran" : "Full screen"}</span>
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={() => startEdit(last)}>{t.edit}</button>
                     {voice && (
@@ -374,7 +392,7 @@ function DirePage() {
                         ) : (
                           <>
                             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z" fill="currentColor" /></svg>
-                            {lang === "fr" ? "Lire" : "Read"}
+                            {lang === "de" ? "Vorlesen" : lang === "fr" ? "Lire" : "Read"}
                           </>
                         )}
                       </button>
@@ -405,7 +423,7 @@ function DirePage() {
                        scrollRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
                      }}
                      className="h-auto w-full justify-start rounded-2xl border-2 bg-card px-4 py-3 text-left text-[17px] whitespace-pre-wrap break-words"
-                     aria-label={`${lang === "fr" ? "Afficher" : "Display"} : ${item.sentence}`}
+                     aria-label={`${lang === "de" ? "Anzeigen" : lang === "fr" ? "Afficher" : "Display"} : ${item.sentence}`}
                   >
                     {item.sentence}
                    </Button>

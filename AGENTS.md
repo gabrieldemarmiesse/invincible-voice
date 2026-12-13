@@ -1,5 +1,7 @@
 # Project rules
 
+- Share supported discussion languages through src/lib/languages.ts in UI and request validation; append the German instruction in both AI modes so input language cannot override the selected German output.
+
 - Share AI reference-document limits between request validation and document composition, counting document headings and separators; why: large personal documents must not make either speaking mode submit an invalid request.
 
 - Store favorite sentence snapshots in user_favorites with owner-only RLS, and share their account-scoped Query state through FavoritesProvider; why: stars and the favorites tab must agree across modes without leaking data between accounts.

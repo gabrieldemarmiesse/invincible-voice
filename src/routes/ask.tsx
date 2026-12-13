@@ -2,11 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AppHeader, ModeTabs, PillGroup } from "@/components/Brand";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getExtraKnowledge } from "@/lib/knowledge-store";
-import { authFetch, ERROR_HINTS, ttsErrorMessage } from "@/lib/auth-fetch";
+import { authFetch, aiErrorHint, ttsErrorMessage } from "@/lib/auth-fetch";
 import { recordWav } from "@/lib/record-wav";
 import FullscreenReader from "@/components/FullscreenReader";
 import { createVoicePlayer, type VoicePlayer } from "@/lib/streaming-voice";
 import { FavoriteStar } from "@/components/FavoritesProvider";
+import { LANGUAGE_OPTIONS, type Lang } from "@/lib/languages";
 
 export const Route = createFileRoute("/ask")({
   staticData: { sitemap: true },
@@ -23,7 +24,7 @@ export const Route = createFileRoute("/ask")({
   }),
 });
 
-type Lang = "fr" | "en";
+
 type Length = "brief" | "long";
 type Role = "user" | "assistant";
 
@@ -84,6 +85,30 @@ const LABELS = {
     transcribing: "Transcribing…",
     errorMic: "The microphone is not accessible. Check the browser permission.",
     errorDictate: "The dictation could not be transcribed. Please try again.",
+  },
+  de: {
+    send: "Senden",
+    cancel: "Abbrechen",
+    save: "Speichern",
+    edit: "Bearbeiten",
+    read: "Vorlesen",
+    fullscreenLabel: "Vollbild",
+    fullscreenRotatedLabel: "Vollbild, umgedreht",
+    stop: "■ Stopp",
+    fullscreen: "⛶↻",
+    fullscreenPlain: "⛶",
+    close: "Schließen",
+    synth: "Spracherzeugung…",
+    placeholder: "Stellen Sie Ihre Frage…",
+    edited: "· bearbeitet",
+    voiceUnavailable: "Stimme nicht eingerichtet, siehe Einstellungen",
+    errorChat: "Die Antwort konnte nicht generiert werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+    errorTTS: "Die Stimme konnte für diese Nachricht nicht erzeugt werden.",
+    dictate: "Frage diktieren",
+    listening: "Aufnahme… zum Beenden tippen",
+    transcribing: "Transkription…",
+    errorMic: "Das Mikrofon ist nicht verfügbar. Prüfen Sie die Browserberechtigung.",
+    errorDictate: "Das Diktat konnte nicht transkribiert werden. Bitte versuchen Sie es erneut.",
   },
 };
 
@@ -175,8 +200,9 @@ function Index() {
           }),
         });
         const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
-        if (!res.ok && !(data.error && ERROR_HINTS[data.error])) throw new Error("chat");
-        const reply = res.ok ? (data.text ?? "").trim() : (data.error ? ERROR_HINTS[data.error] : undefined);
+        const hint = data.error ? aiErrorHint(data.error, lang) : undefined;
+        if (!res.ok && !hint) throw new Error("chat");
+        const reply = res.ok ? (data.text ?? "").trim() : hint;
         setMessages((cur) => [
           ...cur,
           { id: genId(), role: "assistant", content: reply || t.errorChat },
@@ -300,7 +326,7 @@ function Index() {
       <AppHeader
         voiceName={voice?.name}
         voiceFailed={voiceFailed}
-        voiceLabel={lang === "fr" ? "Voix" : "Voice"}
+        voiceLabel={lang === "de" ? "Stimme" : lang === "fr" ? "Voix" : "Voice"}
         unavailableLabel={t.voiceUnavailable}
       />
       <ModeTabs active="ask" />
@@ -308,17 +334,14 @@ function Index() {
       <main className="mx-auto flex w-full max-w-[980px] flex-1 flex-col px-5 pb-8 pt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PillGroup
-            options={[
-              { value: "fr", label: "Français" },
-              { value: "en", label: "English" },
-            ]}
+            options={LANGUAGE_OPTIONS}
             value={lang}
             onChange={(v) => setLang(v as Lang)}
           />
           <PillGroup
             options={[
-              { value: "brief", label: lang === "fr" ? "Bref" : "Brief" },
-              { value: "long", label: "Long" },
+              { value: "brief", label: lang === "de" ? "Kurz" : lang === "fr" ? "Bref" : "Brief" },
+              { value: "long", label: lang === "de" ? "Lang" : "Long" },
             ]}
             value={length}
             onChange={(v) => setLength(v as Length)}
@@ -328,7 +351,7 @@ function Index() {
         <div ref={scrollRef} className="mt-8 flex-1 space-y-6 overflow-y-auto pb-4">
           {messages.length === 0 && (
             <p className="font-display mt-10 text-center text-[22px]" style={{ color: "var(--muted)" }}>
-              {lang === "fr" ? "La conversation commence ici." : "The conversation starts here."}
+              {lang === "de" ? "Das Gespräch beginnt hier." : lang === "fr" ? "La conversation commence ici." : "The conversation starts here."}
             </p>
           )}
           {messages.map((m) => (

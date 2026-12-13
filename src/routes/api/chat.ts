@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import "@tanstack/react-start";
 import { callUserAI, getUserContext, jsonResponse } from "@/lib/server-user";
 import { addReferenceDocuments, chatRequestSchema } from "@/lib/ai-input";
+import { germanLanguageInstruction } from "@/lib/languages";
 
 function buildSystemPrompt(name: string, bio: string) {
   const who = name || "la personne qui utilise cette application";
@@ -55,6 +56,7 @@ export const Route = createFileRoute("/api/chat")({
         if (body.length === "brief") {
           system += "\n\nLONGUEUR : BREF — 1 à 3 phrases, un paragraphe.";
         }
+        system += germanLanguageInstruction(body.lang ?? "fr");
 
         const result = await callUserAI(
           ctx.settings,

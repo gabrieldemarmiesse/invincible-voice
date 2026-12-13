@@ -1,3 +1,4 @@
+import type { Lang } from "@/lib/languages";
 import { createContext, useContext, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -68,9 +69,9 @@ export function useFavorites() {
   return context;
 }
 
-export function FavoriteStar({ sentence, mode, lang = "fr" }: { sentence: string; mode: "dire" | "ask"; lang?: "fr" | "en" }) {
+export function FavoriteStar({ sentence, mode, lang = "fr" }: { sentence: string; mode: "dire" | "ask"; lang?: Lang }) {
   const favorites = useFavorites();
   const selected = favorites.items.some((item) => item.sentence === sentence.trim());
-  const label = lang === "fr" ? (selected ? "Retirer des favoris" : "Ajouter aux favoris") : (selected ? "Remove from favorites" : "Add to favorites");
+  const label = lang === "de" ? (selected ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen") : lang === "fr" ? (selected ? "Retirer des favoris" : "Ajouter aux favoris") : (selected ? "Remove from favorites" : "Add to favorites");
   return <button type="button" aria-label={label} title={label} aria-pressed={selected} disabled={favorites.pending || favorites.error || !sentence.trim()} onClick={() => favorites.toggle(sentence, mode)} className="btn btn-secondary min-h-[48px] min-w-[48px] gap-2" style={selected ? { background: "var(--say)", color: "var(--ink)" } : undefined}><span aria-hidden="true" className="text-[28px] leading-none">{selected ? "★" : "☆"}</span></button>;
 }
