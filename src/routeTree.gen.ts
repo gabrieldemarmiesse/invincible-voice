@@ -19,6 +19,7 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiExpandRouteImport } from './routes/api/expand'
 import { Route as ApiGradiumVoicesRouteImport } from './routes/api/gradium-voices'
+import { Route as ApiPocketTtsRouteImport } from './routes/api/pocket-tts'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
 import { Route as ApiVoicesRouteImport } from './routes/api/voices'
@@ -73,6 +74,11 @@ const ApiGradiumVoicesRoute = ApiGradiumVoicesRouteImport.update({
   path: '/api/gradium-voices',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPocketTtsRoute = ApiPocketTtsRouteImport.update({
+  id: '/api/pocket-tts',
+  path: '/api/pocket-tts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTranscribeRoute = ApiTranscribeRouteImport.update({
   id: '/api/transcribe',
   path: '/api/transcribe',
@@ -100,6 +106,7 @@ export interface FileRoutesByFullPath {
   '/api/chat': typeof ApiChatRoute
   '/api/expand': typeof ApiExpandRoute
   '/api/gradium-voices': typeof ApiGradiumVoicesRoute
+  '/api/pocket-tts': typeof ApiPocketTtsRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/voices': typeof ApiVoicesRoute
@@ -115,6 +122,7 @@ export interface FileRoutesByTo {
   '/api/chat': typeof ApiChatRoute
   '/api/expand': typeof ApiExpandRoute
   '/api/gradium-voices': typeof ApiGradiumVoicesRoute
+  '/api/pocket-tts': typeof ApiPocketTtsRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/voices': typeof ApiVoicesRoute
@@ -131,6 +139,7 @@ export interface FileRoutesById {
   '/api/chat': typeof ApiChatRoute
   '/api/expand': typeof ApiExpandRoute
   '/api/gradium-voices': typeof ApiGradiumVoicesRoute
+  '/api/pocket-tts': typeof ApiPocketTtsRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/voices': typeof ApiVoicesRoute
@@ -148,6 +157,7 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/expand'
     | '/api/gradium-voices'
+    | '/api/pocket-tts'
     | '/api/transcribe'
     | '/api/tts'
     | '/api/voices'
@@ -163,6 +173,7 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/expand'
     | '/api/gradium-voices'
+    | '/api/pocket-tts'
     | '/api/transcribe'
     | '/api/tts'
     | '/api/voices'
@@ -178,6 +189,7 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/expand'
     | '/api/gradium-voices'
+    | '/api/pocket-tts'
     | '/api/transcribe'
     | '/api/tts'
     | '/api/voices'
@@ -194,6 +206,7 @@ export interface RootRouteChildren {
   ApiChatRoute: typeof ApiChatRoute
   ApiExpandRoute: typeof ApiExpandRoute
   ApiGradiumVoicesRoute: typeof ApiGradiumVoicesRoute
+  ApiPocketTtsRoute: typeof ApiPocketTtsRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   ApiTtsRoute: typeof ApiTtsRoute
   ApiVoicesRoute: typeof ApiVoicesRoute
@@ -271,6 +284,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGradiumVoicesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/pocket-tts': {
+      id: '/api/pocket-tts'
+      path: '/api/pocket-tts'
+      fullPath: '/api/pocket-tts'
+      preLoaderRoute: typeof ApiPocketTtsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/transcribe': {
       id: '/api/transcribe'
       path: '/api/transcribe'
@@ -306,6 +326,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiChatRoute: ApiChatRoute,
   ApiExpandRoute: ApiExpandRoute,
   ApiGradiumVoicesRoute: ApiGradiumVoicesRoute,
+  ApiPocketTtsRoute: ApiPocketTtsRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,
   ApiTtsRoute: ApiTtsRoute,
   ApiVoicesRoute: ApiVoicesRoute,

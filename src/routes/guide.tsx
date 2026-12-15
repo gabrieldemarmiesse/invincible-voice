@@ -305,7 +305,7 @@ function GuidePage() {
           <div className="mt-6 grid gap-4 sm:grid-cols-3">
             {[
               ["Votre présentation", "Indiquez qui vous êtes pour obtenir des réponses à la première personne."],
-              ["Votre voix", "Choisissez ElevenLabs ou Kyutai (Gradium), puis renseignez votre clé et la voix utilisée par le bouton Lire. Avec Kyutai, créez gratuitement votre propre voix avec un extrait de 10 secondes sur studio.gradium.ai."],
+              ["Votre voix", "Le premier service, Pocket TTS de Kyutai, est choisi par défaut : sans clé, le bouton Lire parle gratuitement sur votre appareil. La première lecture dans une langue télécharge environ 220 Mo, puis la voix fonctionne même sans connexion. Vous pouvez y créer votre propre voix avec 10 à 30 secondes d’enregistrement, qui reste sur l’appareil. Pour une voix en ligne, choisissez ElevenLabs ou Kyutai (Gradium) et renseignez votre clé et la voix utilisée ; avec Gradium, créez gratuitement votre voix avec un extrait de 10 secondes sur studio.gradium.ai."],
               ["Vos documents", "Ajoutez des fichiers PDF, Word ou texte pour enrichir les réponses."],
             ].map(([title, text]) => (
               <div key={title} className="rounded-2xl p-5" style={{ background: "var(--white)" }}>

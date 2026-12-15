@@ -122,7 +122,7 @@ function Index() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [voice, setVoice] = useState<{ id: string; name: string } | null>(null);
+  const [voice, setVoice] = useState<{ id: string; name: string; local: boolean } | null>(null);
   const [fullscreen, setFullscreen] = useState<{ text: string; rotated: boolean } | null>(null);
   const [voiceFailed, setVoiceFailed] = useState(false);
 
@@ -150,8 +150,8 @@ function Index() {
         if (!r.ok) throw new Error("voice");
         return r.json();
       })
-      .then((data: { voice_id: string; name: string }) => {
-        if (!cancelled) setVoice({ id: data.voice_id, name: data.name });
+      .then((data: { provider: string; voice_id: string; name: string }) => {
+        if (!cancelled) setVoice({ id: data.voice_id, name: data.name, local: data.provider === "local" });
       })
       .catch(() => {
         if (!cancelled) setVoiceFailed(true);
@@ -283,7 +283,7 @@ function Index() {
       setTtsState((s) => ({ ...s, [msg.id]: "loading" }));
       let player: VoicePlayer | undefined;
       try {
-        player = createVoicePlayer();
+        player = createVoicePlayer({ local: voice.local, lang });
         audioRef.current = player;
         await player.play(msg.content, () => {
           if (audioRef.current === player && playingIdRef.current === msg.id) {

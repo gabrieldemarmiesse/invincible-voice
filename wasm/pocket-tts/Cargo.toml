@@ -1,0 +1,38 @@
+[package]
+name = "pocket-tts-wasm"
+version = "0.1.0"
+edition = "2024"
+description = "Pocket TTS in the browser: voice cloning and streaming synthesis, on the code of pocket-tts/rust"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# The same model code and revision as the pocket-tts Rust binary (kyutai-labs/pocket-tts, rust/Cargo.toml).
+ptts = { git = "https://github.com/gabrieldemarmiesse/xn-ptts", rev = "7efa26973f81bba42cf2ace8da2c1eb9b605d54d", default-features = false, features = ["hf"] }
+xn = "0.2.11"
+
+anyhow = "1"
+getrandom = { version = "0.3", features = ["wasm_js"] }
+half = "2"
+js-sys = "0.3"
+log = "0.4"
+rand = { version = "0.9", default-features = false, features = ["std", "std_rng"] }
+rand_distr = "0.5"
+safetensors = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+tokenizers = { version = "0.23.1", default-features = false, features = ["fancy-regex"] }
+wasm-bindgen = "0.2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+
+[package.metadata.wasm-pack.profile.release]
+# Uses the wasm-opt on PATH when present; the one wasm-pack downloads may be too old.
+wasm-opt = false

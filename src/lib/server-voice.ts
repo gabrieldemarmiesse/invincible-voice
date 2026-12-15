@@ -12,7 +12,9 @@ export type LibraryVoice = {
   own: boolean;
 };
 
+/** Null means Pocket TTS on the device: chosen, or no usable ElevenLabs or Gradium voice. */
 export function activeVoice(settings: UserSettings | null): ActiveVoice | null {
+  if (settings?.voice_provider === "pocket") return null;
   if (settings?.voice_provider === "gradium") {
     const key = settings.gradium_key?.trim();
     const voiceId = settings.gradium_voice_id?.trim();

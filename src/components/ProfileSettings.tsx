@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { authFetch } from "@/lib/auth-fetch";
 import { recordWav } from "@/lib/record-wav";
 import { AiApiOverview, AiProviderSetup, AiApiTroubleshooting } from "@/components/AiApiHelp";
+import { POCKET_DOWNLOAD_MB } from "@/lib/pocket-tts/models";
 
 type Form = {
   display_name: string;
@@ -69,12 +70,23 @@ function Field({ label, hint, children }: { label: string; hint?: React.ReactNod
   );
 }
 
+/** Accounts that never saved a key for their stored cloud provider are on Pocket TTS, the default. */
+function shownVoiceProvider(s: {
+  voice_provider: string;
+  elevenlabs_key: string;
+  gradium_key: string;
+}): string {
+  if (s.voice_provider === "gradium") return s.gradium_key ? "gradium" : "pocket";
+  if (s.voice_provider === "elevenlabs") return s.elevenlabs_key ? "elevenlabs" : "pocket";
+  return "pocket";
+}
+
 export function ProfileSettings() {
   const [userId, setUserId] = useState<string | null>(null);
   const [form, setForm] = useState<Form>({
     display_name: "",
     bio: "",
-    voice_provider: "elevenlabs",
+    voice_provider: "pocket",
     voice_id: "",
     gradium_voice_id: "",
     ai_provider: "anthropic",
@@ -100,7 +112,7 @@ export function ProfileSettings() {
         setForm({
           display_name: s.display_name,
           bio: s.bio,
-          voice_provider: s.voice_provider,
+          voice_provider: shownVoiceProvider(s),
           voice_id: s.voice_id,
           gradium_voice_id: s.gradium_voice_id,
           ai_provider: s.ai_provider,
@@ -115,7 +127,14 @@ export function ProfileSettings() {
     })();
   }, []);
 
+  const pocket = form.voice_provider === "pocket";
   const showLibrary = form.voice_provider === "gradium" && hasGradiumKey;
+  // As activeVoice on the server: an incomplete ElevenLabs or Gradium setup speaks with Pocket TTS.
+  const voiceReady =
+    pocket ||
+    form.voice_provider === "gradium"
+      ? hasGradiumKey && !!form.gradium_voice_id.trim()
+      : hasElKey && !!form.voice_id.trim();
   useEffect(() => {
     if (!showLibrary) return;
     let cancelled = false;
@@ -227,11 +246,14 @@ export function ProfileSettings() {
             value={form.voice_provider}
             onChange={(e) => set("voice_provider", e.target.value)}
           >
+            <option value="pocket">Pocket TTS (Kyutai, gratuit, sans clé)</option>
             <option value="elevenlabs">ElevenLabs</option>
             <option value="gradium">Kyutai (Gradium)</option>
           </select>
         </Field>
-        {form.voice_provider === "gradium" ? (
+        {pocket ? (
+          <LocalVoiceSettings />
+        ) : form.voice_provider === "gradium" ? (
           <>
             <Field
               label="Ma clé Gradium"
@@ -300,6 +322,12 @@ export function ProfileSettings() {
               />
             </Field>
           </>
+        )}
+        {!voiceReady && (
+          <p className="text-[15px]" style={{ color: "var(--muted)" }}>
+            Tant que la clé et la voix ne sont pas enregistrées, Pocket TTS parle à leur place, sur
+            cet appareil.
+          </p>
         )}
       </Section>
 
@@ -394,67 +422,13 @@ function CreateGradiumVoice({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(defaultName);
   const [language, setLanguage] = useState("fr");
-  const [sample, setSample] = useState<{ file: File; label: string } | null>(null);
-  const [recordingSeconds, setRecordingSeconds] = useState<number | null>(null);
+  const [sample, setSample] = useState<VoiceSample | null>(null);
+  const [recording, setRecording] = useState(false);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const recorderRef = useRef<{ stop: () => Promise<File> } | null>(null);
-  const recording = recordingSeconds !== null;
-
-  const sampleUrl = useMemo(() => (sample ? URL.createObjectURL(sample.file) : null), [sample]);
-  useEffect(
-    () => () => {
-      if (sampleUrl) URL.revokeObjectURL(sampleUrl);
-    },
-    [sampleUrl],
-  );
-
-  useEffect(() => {
-    if (!recording) return;
-    const id = setInterval(() => setRecordingSeconds((s) => (s === null ? s : s + 1)), 1000);
-    return () => clearInterval(id);
-  }, [recording]);
-
-  const releaseMic = () => {
-    const recorder = recorderRef.current;
-    recorderRef.current = null;
-    setRecordingSeconds(null);
-    return recorder;
-  };
-
-  useEffect(
-    () => () => {
-      void recorderRef.current?.stop().catch(() => undefined);
-    },
-    [],
-  );
-
-  const startRecording = async () => {
-    setError(null);
-    try {
-      recorderRef.current = await recordWav();
-      setRecordingSeconds(0);
-    } catch {
-      setError("Impossible d'accéder au micro. Autorisez-le dans le navigateur.");
-    }
-  };
-
-  const stopRecording = async () => {
-    const seconds = recordingSeconds ?? 0;
-    const recorder = releaseMic();
-    if (!recorder) return;
-    try {
-      setSample({ file: await recorder.stop(), label: `Enregistrement de ${seconds} s` });
-    } catch {
-      setError("L'enregistrement est vide. Recommencez.");
-    }
-  };
 
   const close = () => {
-    void releaseMic()
-      ?.stop()
-      .catch(() => undefined);
     setSample(null);
     setConsent(false);
     setError(null);
@@ -498,37 +472,12 @@ function CreateGradiumVoice({
         Enregistrez-vous au moins 10 secondes, au calme et sans autre voix. Vous pouvez aussi
         choisir un ancien enregistrement : mémo vocal, message ou vidéo.
       </p>
-      <div className="flex flex-wrap items-center gap-3">
-        {recording ? (
-          <button type="button" className="btn btn-say" onClick={() => void stopRecording()}>
-            Arrêter ({recordingSeconds} s)
-          </button>
-        ) : (
-          <button type="button" className="btn btn-secondary" onClick={() => void startRecording()}>
-            Enregistrer au micro
-          </button>
-        )}
-        <label className={`btn btn-secondary ${recording ? "pointer-events-none opacity-40" : ""}`}>
-          Choisir un fichier
-          <input
-            type="file"
-            accept="audio/*,video/*"
-            className="sr-only"
-            disabled={recording}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) setSample({ file, label: file.name });
-            }}
-          />
-        </label>
-      </div>
-      {sample && sampleUrl && (
-        <div className="space-y-2">
-          <p className="text-[15px]">{sample.label}</p>
-          <audio controls src={sampleUrl} className="w-full" />
-        </div>
-      )}
+      <VoiceSampleInput
+        sample={sample}
+        onSample={setSample}
+        onRecordingChange={setRecording}
+        onError={setError}
+      />
       <Field label="Nom de la voix">
         <input
           className={inputClass}
@@ -577,6 +526,241 @@ function CreateGradiumVoice({
           {busy ? "Création…" : "Créer la voix"}
         </button>
       </div>
+    </div>
+  );
+}
+
+type VoiceSample = { file: File; label: string };
+
+/** Records at the microphone, or picks a file, and lets the user hear the result. */
+function VoiceSampleInput({
+  sample,
+  onSample,
+  onRecordingChange,
+  onError,
+}: {
+  sample: VoiceSample | null;
+  onSample: (sample: VoiceSample) => void;
+  onRecordingChange: (recording: boolean) => void;
+  onError: (error: string | null) => void;
+}) {
+  const [recordingSeconds, setRecordingSeconds] = useState<number | null>(null);
+  const recorderRef = useRef<{ stop: () => Promise<File> } | null>(null);
+  const recording = recordingSeconds !== null;
+
+  const sampleUrl = useMemo(() => (sample ? URL.createObjectURL(sample.file) : null), [sample]);
+  useEffect(
+    () => () => {
+      if (sampleUrl) URL.revokeObjectURL(sampleUrl);
+    },
+    [sampleUrl],
+  );
+
+  useEffect(() => {
+    onRecordingChange(recording);
+    if (!recording) return;
+    const id = setInterval(() => setRecordingSeconds((s) => (s === null ? s : s + 1)), 1000);
+    return () => clearInterval(id);
+  }, [recording, onRecordingChange]);
+
+  useEffect(
+    () => () => {
+      void recorderRef.current?.stop().catch(() => undefined);
+    },
+    [],
+  );
+
+  const startRecording = async () => {
+    onError(null);
+    try {
+      recorderRef.current = await recordWav();
+      setRecordingSeconds(0);
+    } catch {
+      onError("Impossible d'accéder au micro. Autorisez-le dans le navigateur.");
+    }
+  };
+
+  const stopRecording = async () => {
+    const seconds = recordingSeconds ?? 0;
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    setRecordingSeconds(null);
+    if (!recorder) return;
+    try {
+      onSample({ file: await recorder.stop(), label: `Enregistrement de ${seconds} s` });
+    } catch {
+      onError("L'enregistrement est vide. Recommencez.");
+    }
+  };
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        {recording ? (
+          <button type="button" className="btn btn-say" onClick={() => void stopRecording()}>
+            Arrêter ({recordingSeconds} s)
+          </button>
+        ) : (
+          <button type="button" className="btn btn-secondary" onClick={() => void startRecording()}>
+            Enregistrer au micro
+          </button>
+        )}
+        <label className={`btn btn-secondary ${recording ? "pointer-events-none opacity-40" : ""}`}>
+          Choisir un fichier
+          <input
+            type="file"
+            accept="audio/*,video/*"
+            className="sr-only"
+            disabled={recording}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) onSample({ file, label: file.name });
+            }}
+          />
+        </label>
+      </div>
+      {sample && sampleUrl && (
+        <div className="space-y-2">
+          <p className="text-[15px]">{sample.label}</p>
+          <audio controls src={sampleUrl} className="w-full" />
+        </div>
+      )}
+    </>
+  );
+}
+
+const LOCAL_ERRORS: Record<string, string> = {
+  sample_too_short: "L'enregistrement est trop court : il faut au moins 5 secondes de parole.",
+  local_voice_download: `Le téléchargement a échoué. Vérifiez votre connexion : il faut environ ${POCKET_DOWNLOAD_MB} Mo.`,
+  local_voice_crashed:
+    "Cet appareil n'a pas assez de mémoire disponible. Fermez d'autres onglets et réessayez.",
+  EncodingError: "Ce fichier n'a pas pu être lu. Essayez un autre enregistrement.",
+};
+
+/**
+ * Pocket TTS on the device, the default voice provider: the catalog voice of each language, or
+ * the user's own, cloned and kept on this device only.
+ */
+function LocalVoiceSettings() {
+  const [own, setOwn] = useState<boolean | null>(null);
+  const [open, setOpen] = useState(false);
+  const [sample, setSample] = useState<VoiceSample | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const muted = { color: "var(--muted)" };
+
+  useEffect(() => {
+    void import("@/lib/pocket-tts/client").then(({ hasOwnLocalVoice }) =>
+      hasOwnLocalVoice().then(setOwn, () => setOwn(false)),
+    );
+  }, []);
+
+  const close = () => {
+    setSample(null);
+    setConsent(false);
+    setError(null);
+    setOpen(false);
+  };
+
+  const create = async () => {
+    if (!sample) return;
+    setError(null);
+    setProgress("Création de la voix…");
+    try {
+      const { createOwnLocalVoice } = await import("@/lib/pocket-tts/client");
+      await createOwnLocalVoice(sample.file, "french", ({ loaded, total }) =>
+        setProgress(
+          loaded >= total
+            ? "Création de la voix…"
+            : `Téléchargement de la voix : ${Math.floor((100 * loaded) / Math.max(total, 1))} %`,
+        ),
+      );
+      setOwn(true);
+      close();
+    } catch (err) {
+      const e = err as Error;
+      setError(LOCAL_ERRORS[e.message] ?? LOCAL_ERRORS[e.name] ?? "La création a échoué. Réessayez.");
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  const remove = async () => {
+    const { deleteOwnLocalVoice } = await import("@/lib/pocket-tts/client");
+    await deleteOwnLocalVoice();
+    setOwn(false);
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="text-[15px]" style={muted}>
+        Pocket TTS, de Kyutai, parle gratuitement et sans clé, directement sur cet appareil. La
+        première lecture dans une langue télécharge environ {POCKET_DOWNLOAD_MB} Mo, une seule
+        fois ; ensuite, la voix fonctionne même sans connexion.
+      </p>
+      <p className="text-[16px]">
+        {own === null
+          ? "…"
+          : own
+            ? "Voix utilisée : la vôtre, créée sur cet appareil."
+            : "Voix utilisée : une voix de Kyutai pour chaque langue (Estelle en français)."}
+      </p>
+      {!open ? (
+        <div className="flex flex-wrap gap-3">
+          <button type="button" className="btn btn-secondary" onClick={() => setOpen(true)}>
+            {own ? "Refaire ma voix" : "Créer ma voix sur cet appareil"}
+          </button>
+          {own && (
+            <button type="button" className="btn btn-secondary" onClick={() => void remove()}>
+              Revenir à la voix de Kyutai
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <p className="text-[15px]" style={muted}>
+            Enregistrez-vous 10 à 30 secondes, au calme et sans autre voix, ou choisissez un ancien
+            enregistrement. Votre voix reste sur cet appareil : elle n'est envoyée nulle part.
+          </p>
+          <VoiceSampleInput
+            sample={sample}
+            onSample={setSample}
+            onRecordingChange={setRecording}
+            onError={setError}
+          />
+          <label className="flex min-h-[44px] items-center gap-3 text-[16px]">
+            <input
+              type="checkbox"
+              className="h-5 w-5"
+              checked={consent}
+              onChange={(e) => setConsent(e.target.checked)}
+            />
+            C'est ma voix, ou j'ai l'accord de la personne enregistrée.
+          </label>
+          {progress && <p className="text-[15px]">{progress}</p>}
+          {error && (
+            <p className="text-[15px]" style={{ color: "var(--say)" }}>
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap justify-end gap-3">
+            <button type="button" className="btn btn-secondary" onClick={close} disabled={!!progress}>
+              Annuler
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void create()}
+              disabled={!!progress || recording || !sample || !consent}
+            >
+              {progress ? "Création…" : "Créer ma voix"}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

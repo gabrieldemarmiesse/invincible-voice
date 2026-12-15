@@ -20,6 +20,12 @@ export const ERROR_HINTS: Record<string, string> = {
   no_voice: "Ajoutez votre clé et votre voix dans les Paramètres (⚙).",
   voice_text_too_long:
     "Ce message dépasse 1 500 caractères, la limite de l'offre gratuite Gradium. Raccourcissez-le ou passez à une offre payante.",
+  local_voice_download:
+    "La voix sur l'appareil n'a pas pu être téléchargée. Vérifiez votre connexion : la première lecture télécharge environ 220 Mo, une seule fois par langue.",
+  local_voice_crashed:
+    "La voix sur l'appareil s'est arrêtée, sans doute faute de mémoire. Fermez d'autres onglets et réessayez, ou ajoutez une clé ElevenLabs ou Gradium dans les Paramètres (⚙).",
+  local_voice_clone:
+    "Votre voix n'a pas pu être créée sur l'appareil. Essayez un autre enregistrement, au calme.",
 };
 
 const GERMAN_ERROR_HINTS: Record<string, string> = {
@@ -29,6 +35,9 @@ const GERMAN_ERROR_HINTS: Record<string, string> = {
   ai_no_credit: "Ihr KI-Konto hat kein Guthaben mehr oder hat sein Limit erreicht. Laden Sie beim Anbieter Guthaben auf und versuchen Sie es erneut.",
   no_voice: "Fügen Sie Ihren Schlüssel und Ihre Stimme in den Einstellungen (⚙) hinzu.",
   voice_text_too_long: "Diese Nachricht überschreitet das Limit von 1.500 Zeichen des kostenlosen Gradium-Tarifs. Kürzen Sie sie oder wählen Sie einen kostenpflichtigen Tarif.",
+  local_voice_download: "Die Stimme auf dem Gerät konnte nicht geladen werden. Prüfen Sie Ihre Verbindung: Beim ersten Vorlesen werden einmalig pro Sprache etwa 220 MB geladen.",
+  local_voice_crashed: "Die Stimme auf dem Gerät wurde beendet, vermutlich wegen zu wenig Speicher. Schließen Sie andere Tabs und versuchen Sie es erneut, oder fügen Sie in den Einstellungen (⚙) einen ElevenLabs- oder Gradium-Schlüssel hinzu.",
+  local_voice_clone: "Ihre Stimme konnte auf dem Gerät nicht erstellt werden. Versuchen Sie eine andere, ruhige Aufnahme.",
 };
 
 export function aiErrorHint(code: string, lang: Lang): string | undefined {

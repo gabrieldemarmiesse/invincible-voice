@@ -127,7 +127,7 @@ function DirePage() {
   const [mode, setMode] = useState<Mode>("asis");
   const [editing, setEditing] = useState<Record<string, string | undefined>>({});
   const [ttsState, setTtsState] = useState<Record<string, TtsState>>({});
-  const [voice, setVoice] = useState<{ id: string; name: string } | null>(null);
+  const [voice, setVoice] = useState<{ id: string; name: string; local: boolean } | null>(null);
   const [voiceFailed, setVoiceFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState<{ text: string; rotated: boolean } | null>(null);
@@ -140,8 +140,8 @@ function DirePage() {
     let cancelled = false;
     authFetch("/api/voices")
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((data: { voice_id: string; name: string }) => {
-        if (!cancelled) setVoice({ id: data.voice_id, name: data.name });
+      .then((data: { provider: string; voice_id: string; name: string }) => {
+        if (!cancelled) setVoice({ id: data.voice_id, name: data.name, local: data.provider === "local" });
       })
       .catch(() => {
         if (!cancelled) setVoiceFailed(true);
@@ -262,7 +262,7 @@ function DirePage() {
       setTtsState((s) => ({ ...s, [item.id]: "loading" }));
       let player: VoicePlayer | undefined;
       try {
-        player = createVoicePlayer();
+        player = createVoicePlayer({ local: voice.local, lang });
         audioRef.current = player;
         await player.play(item.sentence, () => {
           if (audioRef.current === player && playingIdRef.current === item.id) {
