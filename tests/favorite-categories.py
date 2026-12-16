@@ -3,6 +3,9 @@ from pathlib import Path
 from playwright.async_api import async_playwright, expect
 from lovable_playwright_defaults import signed_in_context
 
+def category_button(card, label):
+   return card.get_by_role('button', name=label, exact=True)
+
 async def main():
  async with async_playwright() as p:
   browser = await p.chromium.launch(headless=True)
@@ -31,20 +34,21 @@ async def main():
    await expect(page.get_by_role('button',name='Retirer des favoris',exact=True)).to_be_enabled()
    await page.get_by_role('link',name='Favoris',exact=True).click()
    card = page.get_by_role('listitem').filter(has_text=text)
-   await expect(card.get_by_role('combobox',name='Catégorie',exact=True)).to_have_value('divers')
-   print('Nouveau favori rangé dans Divers OK')
+   await expect(category_button(card, 'Divers')).to_have_attribute('aria-pressed', 'true')
+   await expect(card.get_by_role('combobox')).to_have_count(0)
+   print('Nouveau favori rangé dans Divers avec boutons visibles OK')
    for value, label in [('urgence','Urgence'),('aides_frequentes','Aides fréquentes'),('loisirs','Loisirs'),('divers','Divers')]:
-    await expect(card.get_by_role('combobox',name='Catégorie',exact=True)).to_be_enabled()
-    await card.get_by_role('combobox',name='Catégorie',exact=True).select_option(value)
+    await expect(category_button(card, label)).to_be_enabled()
+    await category_button(card, label).click()
     region = page.get_by_role('region',name=label)
     await expect(region.get_by_role('listitem').filter(has_text=text)).to_be_visible()
-    await expect(card.get_by_role('combobox',name='Catégorie',exact=True)).to_be_enabled()
+    await expect(category_button(card, label)).to_be_enabled()
     await page.reload()
-    await expect(region.get_by_role('listitem').filter(has_text=text).get_by_role('combobox',name='Catégorie',exact=True)).to_have_value(value)
+    await expect(category_button(region.get_by_role('listitem').filter(has_text=text), label)).to_have_attribute('aria-pressed', 'true')
     print('Classement et persistance '+label+' OK')
    await page.screenshot(path='/tmp/browser/favorite-categories/desktop.png')
    await page.set_viewport_size({'width':390,'height':844})
-   await expect(card.get_by_role('combobox',name='Catégorie',exact=True)).to_be_enabled()
+   await expect(category_button(card, 'Divers')).to_be_enabled()
    assert await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
    await card.screenshot(path='/tmp/browser/favorite-categories/mobile.png')
    print('Classement sans débordement sur téléphone OK')
@@ -61,12 +65,12 @@ async def main():
     if route.request.method=='PATCH': await route.fulfill(status=500,json={'message':'Test classement refusé'})
     else: await route.continue_()
    await page.route('**/rest/v1/user_favorites*',refuse)
-   await card.get_by_role('combobox',name='Catégorie',exact=True).select_option('urgence')
+   await category_button(card, 'Urgence').click()
    await expect(page.get_by_role('alert')).to_contain_text('Les favoris n’ont pas pu être enregistrés ou chargés.')
-   await expect(card.get_by_role('combobox',name='Catégorie',exact=True)).to_have_value('divers')
+   await expect(category_button(card, 'Divers')).to_have_attribute('aria-pressed', 'true')
    await page.unroute('**/rest/v1/user_favorites*',refuse)
    await page.get_by_role('button',name='Réessayer',exact=True).click()
-   await expect(card.get_by_role('combobox',name='Catégorie',exact=True)).to_be_enabled()
+   await expect(category_button(card, 'Divers')).to_be_enabled()
    print('Échec du classement signalé sans faux succès OK')
    await card.get_by_role('button',name='Retirer des favoris',exact=True).click()
    await expect(card).to_have_count(0)

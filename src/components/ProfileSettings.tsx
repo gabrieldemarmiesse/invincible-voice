@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { authFetch } from "@/lib/auth-fetch";
 import { recordWav } from "@/lib/record-wav";
 import { AiApiOverview, AiProviderSetup, AiApiTroubleshooting } from "@/components/AiApiHelp";
+import { PillGroup } from "@/components/Brand";
 
 type Form = {
   display_name: string;
@@ -66,6 +67,16 @@ function Field({ label, hint, children }: { label: string; hint?: React.ReactNod
       </label>
       {hint && <div className="mt-1.5 text-[14px]" style={{ color: "var(--muted)" }}>{hint}</div>}
     </div>
+  );
+}
+
+function ChoiceField({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <fieldset className="min-w-0 text-left">
+      <legend className="text-[16px] font-medium">{label}</legend>
+      <div className="mt-2">{children}</div>
+      {hint && <div className="mt-1.5 text-[14px]" style={{ color: "var(--muted)" }}>{hint}</div>}
+    </fieldset>
   );
 }
 
@@ -199,14 +210,18 @@ export function ProfileSettings() {
 
       <Section num="02" color="var(--ink)" title="Mon IA">
         <AiApiOverview />
-        <Field label="Service">
-          <select className={inputClass} value={form.ai_provider}
-            onChange={(e) => set("ai_provider", e.target.value)}>
-            <option value="anthropic">Claude (Anthropic)</option>
-            <option value="openai">ChatGPT (OpenAI)</option>
-            <option value="mistral">Le Chat (Mistral)</option>
-          </select>
-        </Field>
+        <ChoiceField label="Service">
+          <PillGroup
+            label="Service d’IA"
+            value={form.ai_provider}
+            onChange={(value) => set("ai_provider", value)}
+            options={[
+              { value: "anthropic", label: "Claude (Anthropic)" },
+              { value: "openai", label: "ChatGPT (OpenAI)" },
+              { value: "mistral", label: "Le Chat (Mistral)" },
+            ]}
+          />
+        </ChoiceField>
         <AiProviderSetup provider={form.ai_provider === "openai" ? "openai" : form.ai_provider === "mistral" ? "mistral" : "anthropic"} />
         <Field label="Ma clé"
           hint="Collez uniquement votre clé API. Après l’enregistrement, le champ se vide et indique qu’une clé est enregistrée : ce n’est pas une erreur.">
@@ -221,16 +236,17 @@ export function ProfileSettings() {
       </Section>
 
       <Section num="03" color="var(--say)" title="Ma voix">
-        <Field label="Service">
-          <select
-            className={inputClass}
+        <ChoiceField label="Service">
+          <PillGroup
+            label="Service de voix"
             value={form.voice_provider}
-            onChange={(e) => set("voice_provider", e.target.value)}
-          >
-            <option value="elevenlabs">ElevenLabs</option>
-            <option value="gradium">Kyutai (Gradium)</option>
-          </select>
-        </Field>
+            onChange={(value) => set("voice_provider", value)}
+            options={[
+              { value: "elevenlabs", label: "ElevenLabs" },
+              { value: "gradium", label: "Kyutai (Gradium)" },
+            ]}
+          />
+        </ChoiceField>
         {form.voice_provider === "gradium" ? (
           <>
             <Field
@@ -348,31 +364,26 @@ function GradiumVoicePicker({
   }
   const selected = library.find((v) => v.id === value);
   return (
-    <Field
+    <ChoiceField
       label="Ma voix"
       hint={
         selected?.description ?? "Les voix que vous créez apparaissent en tête, sous « Mes voix »."
       }
     >
-      <select
-        className={inputClass}
-        value={selected ? value : ""}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        <option value="" disabled>
-          Choisir une voix
-        </option>
+      <div className="space-y-4">
         {groupVoices(library).map(([label, voices]) => (
-          <optgroup key={label} label={label}>
-            {voices.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name}
-              </option>
-            ))}
-          </optgroup>
+          <div key={label}>
+            <h3 className="mb-2 text-[15px] font-medium" style={muted}>{label}</h3>
+            <PillGroup
+              label={`${label} : choix de ma voix`}
+              options={voices.map((voice) => ({ value: voice.id, label: voice.name }))}
+              value={selected ? value : ""}
+              onChange={onChange}
+            />
+          </div>
         ))}
-      </select>
-    </Field>
+      </div>
+    </ChoiceField>
   );
 }
 
@@ -537,19 +548,14 @@ function CreateGradiumVoice({
           onChange={(e) => setName(e.target.value)}
         />
       </Field>
-      <Field label="Langue parlée dans l'enregistrement">
-        <select
-          className={inputClass}
+      <ChoiceField label="Langue parlée dans l'enregistrement">
+        <PillGroup
+          label="Langue parlée dans l'enregistrement"
           value={language}
-          onChange={(e) => setLanguage(e.target.value)}
-        >
-          {LANGUAGES.map(([code, label]) => (
-            <option key={code} value={code}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </Field>
+          onChange={setLanguage}
+          options={LANGUAGES.map(([value, label]) => ({ value, label }))}
+        />
+      </ChoiceField>
       <label className="flex min-h-[44px] items-center gap-3 text-[16px]">
         <input
           type="checkbox"

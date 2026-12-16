@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Remplacer les cinq menus déroulants par des boutons visibles de 48 px avec choix actif coché ; réglages, catégories, erreurs et affichage sur téléphone vérifiés.
+
 - [x] Ajouter l’allemand aux deux modes, aux validations et aux consignes de génération ; générations réelles, édition, plein écran et affichage sur téléphone vérifiés (à publier).
 
 - [x] Classer les favoris en Urgence, Aides fréquentes, Loisirs et Divers ; changement, persistance, téléphone et protections de modification vérifiés.
