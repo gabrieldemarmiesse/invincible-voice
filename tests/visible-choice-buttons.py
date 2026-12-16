@@ -6,6 +6,7 @@ from lovable_playwright_defaults import signed_in_context
 SHOTS = Path('/tmp/browser/visible-choice-buttons')
 SHOTS.mkdir(parents=True, exist_ok=True)
 expect.set_options(timeout=15_000)
+LONG_VOICE_NAME = 'V' * 80
 
 async def check_target_sizes(page):
     sizes = await page.get_by_role('group').locator('button').evaluate_all(
@@ -26,6 +27,7 @@ async def main():
             if route.request.method == 'GET':
                 await route.fulfill(json={'voices': [
                     {'id': 'own-test', 'name': 'Voix personnelle test', 'description': 'Voix de démonstration', 'language': 'fr', 'own': True},
+                    {'id': 'long-test', 'name': LONG_VOICE_NAME, 'description': None, 'language': 'fr', 'own': True},
                     {'id': 'fr-test', 'name': 'Voix française test', 'description': None, 'language': 'fr', 'own': False},
                     {'id': 'de-test', 'name': 'Deutsche Teststimme', 'description': None, 'language': 'de', 'own': False},
                 ]})
@@ -54,6 +56,7 @@ async def main():
             french_voice = page.get_by_role('button', name='Voix française test', exact=True)
             await expect(own_voice).to_be_visible()
             await expect(page.get_by_role('button', name='Deutsche Teststimme', exact=True)).to_be_visible()
+            await expect(page.get_by_role('button', name=LONG_VOICE_NAME, exact=True)).to_be_visible()
             await french_voice.click()
             await expect(french_voice).to_have_attribute('aria-pressed', 'true')
             await own_voice.click()

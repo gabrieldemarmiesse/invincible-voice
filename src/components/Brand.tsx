@@ -115,7 +115,7 @@ export function PillGroup({
             aria-pressed={active}
             disabled={disabled}
             onClick={() => onChange(o.value)}
-            className="min-h-[48px] rounded-full px-4 text-[16px] font-medium transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ask disabled:cursor-not-allowed disabled:opacity-40"
+            className="min-w-0 max-w-full min-h-[48px] rounded-full px-4 text-center text-[16px] font-medium [overflow-wrap:anywhere] transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ask disabled:cursor-not-allowed disabled:opacity-40"
             style={{ background: active ? "var(--ink)" : "transparent", color: active ? "var(--paper)" : "var(--ink)" }}
           >
             {active && <span aria-hidden="true" className="mr-1.5">✓</span>}
