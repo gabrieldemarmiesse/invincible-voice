@@ -4,6 +4,7 @@ import { AppHeader, ModeTabs } from "@/components/Brand";
 import { FavoriteStar, useFavorites } from "@/components/FavoritesProvider";
 import FullscreenReader from "@/components/FullscreenReader";
 import { createVoicePlayer, type VoicePlayer } from "@/lib/streaming-voice";
+import { useVoice } from "@/lib/use-voice";
 import { ttsErrorMessage } from "@/lib/auth-fetch";
 import { FAVORITE_CATEGORIES, groupFavorites, isFavoriteCategory } from "@/lib/favorite-categories";
 
@@ -23,6 +24,7 @@ export const Route = createFileRoute("/favoris")({
 
 function FavoritesPage() {
   const favorites = useFavorites();
+  const { voice, voiceFailed } = useVoice();
   const [fullscreen, setFullscreen] = useState<{ text: string; rotated: boolean } | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +36,8 @@ function FavoritesPage() {
     if (playing === id) { setPlaying(null); return; }
     setError(null);
     setPlaying(id);
-    const player = createVoicePlayer();
+    // Favorites do not record their language: the on-device voice reads them in French.
+    const player = createVoicePlayer({ local: voice?.local ?? false, lang: "fr" });
     playerRef.current = player;
     try {
       await player.play(sentence, () => {
@@ -70,7 +73,7 @@ function FavoritesPage() {
             <FavoriteStar sentence={item.sentence} mode={item.mode === "ask" ? "ask" : "dire"} />
             <button type="button" className="btn btn-secondary" onClick={() => setFullscreen({ text: item.sentence, rotated: false })}>Plein écran</button>
             <button type="button" className="btn btn-secondary" aria-label="Plein écran retourné, pour la personne en face" onClick={() => setFullscreen({ text: item.sentence, rotated: true })}><span className="inline-block rotate-180">Plein écran</span></button>
-            <button type="button" className="btn btn-primary" onClick={() => void play(item.id, item.sentence, item.mode === "ask" ? "ask" : "dire")}>{playing === item.id ? "■ Stop" : "Lire"}</button>
+            <button type="button" className="btn btn-primary" disabled={!voice && !voiceFailed} onClick={() => void play(item.id, item.sentence, item.mode === "ask" ? "ask" : "dire")}>{playing === item.id ? "■ Stop" : "Lire"}</button>
           </div>
         </li>)}
       </ul>

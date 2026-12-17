@@ -6,6 +6,7 @@ import { MAX_EXPAND_REFERENCE_CHARS } from "@/lib/ai-input";
 import { authFetch, aiErrorHint, ttsErrorMessage } from "@/lib/auth-fetch";
 import FullscreenReader from "@/components/FullscreenReader";
 import { createVoicePlayer, type VoicePlayer } from "@/lib/streaming-voice";
+import { useVoice } from "@/lib/use-voice";
 import { Button } from "@/components/ui/button";
 import { FavoriteStar } from "@/components/FavoritesProvider";
 import { LANGUAGE_OPTIONS, type Lang } from "@/lib/languages";
@@ -127,29 +128,13 @@ function DirePage() {
   const [mode, setMode] = useState<Mode>("asis");
   const [editing, setEditing] = useState<Record<string, string | undefined>>({});
   const [ttsState, setTtsState] = useState<Record<string, TtsState>>({});
-  const [voice, setVoice] = useState<{ id: string; name: string; local: boolean } | null>(null);
-  const [voiceFailed, setVoiceFailed] = useState(false);
+  const { voice, voiceFailed } = useVoice();
   const [error, setError] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState<{ text: string; rotated: boolean } | null>(null);
 
   const audioRef = useRef<VoicePlayer | null>(null);
   const playingIdRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    authFetch("/api/voices")
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((data: { provider: string; voice_id: string; name: string }) => {
-        if (!cancelled) setVoice({ id: data.voice_id, name: data.name, local: data.provider === "local" });
-      })
-      .catch(() => {
-        if (!cancelled) setVoiceFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     if (scrollRef.current) {

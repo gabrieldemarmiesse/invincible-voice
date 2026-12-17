@@ -1,10 +1,10 @@
 //! The YAML model configs of `pocket_tts/utils/config.py`, and their translation to the
 //! `config.json` schema of xn-ptts.
 //!
-//! The configs of the Python package are embedded in the binary; any other YAML file, local or
-//! remote, is read with the same schema, unknown fields being an error as with pydantic.
+//! The configs of the Python package are embedded, and read with its schema, unknown fields being
+//! an error as with pydantic. Fields marked `dead_code` are part of that schema but not used here.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 pub use ptts::flow_lm::FlowType;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -70,7 +70,9 @@ impl FlowLMTransformerConfig {
 pub struct LookupTable {
     pub dim: usize,
     pub n_bins: usize,
+    #[allow(dead_code)]
     pub tokenizer: String,
+    #[allow(dead_code)]
     pub tokenizer_path: String,
     /// A low-rank table: `rank`-wide embeddings and a bias-free projection to `dim`.
     #[serde(default)]
@@ -86,6 +88,7 @@ pub struct FlowLMConfig {
     pub flow: FlowConfig,
     pub transformer: FlowLMTransformerConfig,
     pub lookup_table: LookupTable,
+    #[allow(dead_code)]
     #[serde(default)]
     pub weights_path: Option<String>,
     #[serde(default)]
@@ -150,6 +153,7 @@ pub struct MimiConfig {
     pub seanet: SEANetConfig,
     pub transformer: MimiTransformerConfig,
     pub quantizer: QuantizerConfig,
+    #[allow(dead_code)]
     #[serde(default)]
     pub weights_path: Option<String>,
     #[serde(default)]
@@ -185,8 +189,10 @@ impl MimiConfig {
 pub struct Config {
     pub flow_lm: FlowLMConfig,
     pub mimi: MimiConfig,
+    #[allow(dead_code)]
     #[serde(default)]
     pub weights_path: Option<String>,
+    #[allow(dead_code)]
     #[serde(default)]
     pub weights_path_without_voice_cloning: Option<String>,
     #[serde(default)]
@@ -219,30 +225,6 @@ fn default_temperature() -> f32 {
 
 fn default_eos_threshold() -> f32 {
     crate::defaults::DEFAULT_EOS_THRESHOLD
-}
-
-/// Where a config came from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Origin {
-    /// One of the embedded configs, which can use the predefined voices.
-    Language(String),
-    /// A local path or a URL.
-    Custom(String),
-}
-
-impl Origin {
-    /// What the Python package's `TTSModel.origin` prints as, which picks the default text of
-    /// the web page.
-    pub fn display_path(&self) -> String {
-        match self {
-            Self::Language(language) => format!("pocket_tts/config/{language}.yaml"),
-            Self::Custom(path) => path.clone(),
-        }
-    }
-}
-
-pub fn available_languages() -> Vec<&'static str> {
-    CONFIGS.iter().map(|(name, _)| *name).collect()
 }
 
 impl Config {
@@ -413,7 +395,6 @@ mod tests {
                 .to_ptts(1, -4.0)
                 .unwrap_or_else(|e| panic!("{name}: {e:#}"));
         }
-        assert!(available_languages().contains(&"english"));
     }
 
     fn english_with(extra: &str) -> Result<Config> {

@@ -12,15 +12,7 @@ export class PocketTts {
         wasm.__wbg_pockettts_free(ptr, 0);
     }
     /**
-     * Whether the weights hold the speaker encoder, which only the gated checkpoint has.
-     * @returns {boolean}
-     */
-    get canCloneVoices() {
-        const ret = wasm.pockettts_canCloneVoices(this.__wbg_ptr);
-        return ret !== 0;
-    }
-    /**
-     * Clones a voice from mono audio at `sampleRate`, and returns its state as the
+     * Clones a voice from mono 24 kHz audio, and returns its state as the
      * `.safetensors` bytes `pocket-tts export-voice` writes, to keep and pass to `setVoice`.
      * @param {Float32Array | number[]} audio
      * @returns {Uint8Array}
@@ -37,7 +29,7 @@ export class PocketTts {
         return v2;
     }
     /**
-     * `language` is one of the embedded configs (`french`, `german`, `english`), `weights` its
+     * `language` is one of the embedded configs (`french`, `english`...), `weights` its
      * `model.safetensors` and `tokenizer_json` its `tokenizer.json`.
      * @param {string} language
      * @param {Uint8Array | number[]} weights
@@ -65,13 +57,6 @@ export class PocketTts {
         this.__wbg_ptr = ret[0];
         PocketTtsFinalization.register(this, this.__wbg_ptr, this);
         return this;
-    }
-    /**
-     * @returns {number}
-     */
-    get sampleRate() {
-        const ret = wasm.pockettts_sampleRate(this.__wbg_ptr);
-        return ret >>> 0;
     }
     /**
      * Speaks with a voice state from `exportVoice` or from the voice catalog of the checkpoint.

@@ -1,6 +1,6 @@
 import { authFetch } from "@/lib/auth-fetch";
 import type { Lang } from "@/lib/languages";
-import { pocketLanguage } from "@/lib/pocket-tts/models";
+import { POCKET_LANGUAGE_BY_CODE, POCKET_SAMPLE_RATE } from "@/lib/pocket-tts/models";
 
 /** PCM chunks can split a 16-bit sample across network packets. */
 export class PcmDecoder {
@@ -48,7 +48,7 @@ type PcmSource = {
   chunks: AsyncIterable<Float32Array>;
   /** Called with the seconds generated and elapsed so far: play once it returns true. */
   ready: (generated: number, elapsed: number) => boolean;
-  close: () => Promise<void> | void;
+  close?: () => Promise<void>;
 };
 
 async function remoteSource(text: string, signal: AbortSignal): Promise<PcmSource> {
@@ -86,16 +86,22 @@ async function remoteSource(text: string, signal: AbortSignal): Promise<PcmSourc
 }
 
 async function localSource(text: string, lang: Lang, signal: AbortSignal): Promise<PcmSource> {
-  const language = pocketLanguage(lang);
-  if (!language) throw new Error("local_voice_language");
   // Loaded on first use only: the module brings the worker and the model with it.
   const { speakLocally } = await import("@/lib/pocket-tts/client");
-  const speech = await speakLocally(language, text, signal);
+  const speech = await speakLocally(POCKET_LANGUAGE_BY_CODE[lang], text, signal);
+  // Safari cannot iterate over a stream directly.
+  const reader = speech.getReader();
+  async function* chunks() {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      yield value;
+    }
+  }
   return {
-    rate: speech.sampleRate,
-    chunks: speech.chunks,
+    rate: POCKET_SAMPLE_RATE,
+    chunks: chunks(),
     ready: (generated, elapsed) => generated >= localBufferSeconds(text, generated, elapsed),
-    close: speech.stop,
   };
 }
 
@@ -183,7 +189,7 @@ export function createVoicePlayer(options: { local?: boolean; lang?: Lang } = {}
         // Generation completion is not playback completion.
         while (context.currentTime < nextTime) await wait();
       } finally {
-        await source?.close();
+        await source?.close?.();
         stop();
       }
     },

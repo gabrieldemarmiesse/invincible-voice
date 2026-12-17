@@ -11,13 +11,11 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The same model code and revision as the pocket-tts Rust binary (kyutai-labs/pocket-tts, rust/Cargo.toml).
-ptts = { git = "https://github.com/gabrieldemarmiesse/xn-ptts", rev = "7efa26973f81bba42cf2ace8da2c1eb9b605d54d", default-features = false, features = ["hf"] }
+ptts = { git = "https://github.com/gabrieldemarmiesse/xn-ptts", rev = "7efa26973f81bba42cf2ace8da2c1eb9b605d54d", default-features = false }
 xn = "0.2.11"
 
 anyhow = "1"
 getrandom = { version = "0.3", features = ["wasm_js"] }
-half = "2"
-js-sys = "0.3"
 log = "0.4"
 rand = { version = "0.9", default-features = false, features = ["std", "std_rng"] }
 rand_distr = "0.5"

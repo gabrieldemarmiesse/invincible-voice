@@ -8,26 +8,20 @@ import type { WorkerReply, WorkerRequest } from "./protocol";
 declare const self: DedicatedWorkerGlobalScope;
 
 let model: PocketTts | null = null;
-let speaking: number | null = null;
 const ready = init({ module_or_path: wasmUrl });
 
 const post = (reply: WorkerReply, transfer: Transferable[] = []) =>
   self.postMessage(reply, transfer);
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const yieldToEvents = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 async function speak(id: number, text: string) {
   if (!model) throw new Error("model_not_loaded");
-  speaking = id;
   model.start(text);
-  while (speaking === id) {
-    const frame = model.step();
-    if (!frame) break;
+  // Ends with the text, or once a stop has dropped what was left of it.
+  for (let frame = model.step(); frame; frame = model.step()) {
     post({ type: "frame", id, pcm: frame }, [frame.buffer]);
     await yieldToEvents();
   }
-  // Also when stopped: the page waits for it to start the next request.
-  if (speaking === id) speaking = null;
   post({ type: "done", id });
 }
 
@@ -44,7 +38,7 @@ self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
           new Uint8Array(data.weights),
           new Uint8Array(data.tokenizer),
         );
-        post({ type: "loaded", id, sampleRate: model.sampleRate, canClone: model.canCloneVoices });
+        post({ type: "done", id });
         break;
       case "voice":
         if (!model) throw new Error("model_not_loaded");
@@ -61,13 +55,17 @@ self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
         await speak(id, data.text);
         break;
       case "stop":
-        if (speaking !== null) model?.stop();
-        speaking = null;
+        model?.stop();
         post({ type: "done", id });
         break;
     }
   } catch (e) {
-    if (data.type === "speak" && speaking === id) speaking = null;
-    post({ type: "error", id, message: message(e) });
+    post({
+      type: "error",
+      id,
+      message: e instanceof Error ? e.message : String(e),
+      // A trap, as Rust ends on when memory runs out, or a buffer the browser could not allocate.
+      fatal: e instanceof WebAssembly.RuntimeError || e instanceof RangeError,
+    });
   }
 };

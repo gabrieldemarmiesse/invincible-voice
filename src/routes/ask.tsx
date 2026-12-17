@@ -6,6 +6,7 @@ import { authFetch, aiErrorHint, ttsErrorMessage } from "@/lib/auth-fetch";
 import { recordWav } from "@/lib/record-wav";
 import FullscreenReader from "@/components/FullscreenReader";
 import { createVoicePlayer, type VoicePlayer } from "@/lib/streaming-voice";
+import { useVoice } from "@/lib/use-voice";
 import { FavoriteStar } from "@/components/FavoritesProvider";
 import { LANGUAGE_OPTIONS, type Lang } from "@/lib/languages";
 
@@ -122,9 +123,8 @@ function Index() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [voice, setVoice] = useState<{ id: string; name: string; local: boolean } | null>(null);
+  const { voice, voiceFailed } = useVoice();
   const [fullscreen, setFullscreen] = useState<{ text: string; rotated: boolean } | null>(null);
-  const [voiceFailed, setVoiceFailed] = useState(false);
 
   // TTS state per message
   const [ttsState, setTtsState] = useState<Record<string, "idle" | "loading" | "playing">>({});
@@ -142,24 +142,6 @@ function Index() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const t = LABELS[lang];
-
-  useEffect(() => {
-    let cancelled = false;
-    authFetch("/api/voices")
-      .then(async (r) => {
-        if (!r.ok) throw new Error("voice");
-        return r.json();
-      })
-      .then((data: { provider: string; voice_id: string; name: string }) => {
-        if (!cancelled) setVoice({ id: data.voice_id, name: data.name, local: data.provider === "local" });
-      })
-      .catch(() => {
-        if (!cancelled) setVoiceFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     if (scrollRef.current) {

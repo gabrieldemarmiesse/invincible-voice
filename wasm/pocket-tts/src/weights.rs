@@ -2,6 +2,7 @@
 //! language (`flow_lm.*` and `mimi.*` in one file) and the voice states `export-voice` writes.
 
 use anyhow::{Context, Result, bail};
+use safetensors::{Dtype, tensor::TensorView};
 
 const SPEAKER_SINK: &str = "flow_lm.condition_provider.conditioners.speaker_wavs.sink";
 
@@ -23,44 +24,16 @@ pub fn load(bundle: Vec<u8>) -> Result<xn::nn::Path<xn::CpuDevice>> {
     Ok(vb.root())
 }
 
-pub fn bytes_to_f32(dtype: safetensors::Dtype, bytes: &[u8]) -> Result<Vec<f32>> {
-    Ok(match dtype {
-        safetensors::Dtype::F32 => bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|b| f32::from_le_bytes(*b))
-            .collect(),
-        safetensors::Dtype::BF16 => bytes
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|b| f32::from_bits((u16::from_le_bytes([b[0], b[1]]) as u32) << 16))
-            .collect(),
-        safetensors::Dtype::F16 => bytes
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|b| half::f16::from_le_bytes([b[0], b[1]]).to_f32())
-            .collect(),
-        other => bail!("unsupported dtype {other:?}, expected a float"),
-    })
+pub fn read_f32(tensor: &TensorView) -> Result<Vec<f32>> {
+    if tensor.dtype() != Dtype::F32 {
+        bail!("unsupported dtype {:?}, expected F32", tensor.dtype())
+    }
+    Ok(tensor.data().as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect())
 }
 
-pub fn bytes_to_i64(dtype: safetensors::Dtype, bytes: &[u8]) -> Result<Vec<i64>> {
-    Ok(match dtype {
-        safetensors::Dtype::I64 => bytes
-            .as_chunks::<8>()
-            .0
-            .iter()
-            .map(|b| i64::from_le_bytes(*b))
-            .collect(),
-        safetensors::Dtype::I32 => bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|b| i32::from_le_bytes(*b) as i64)
-            .collect(),
-        other => bail!("dtype {other:?}, expected an integer"),
-    })
+pub fn read_i64(tensor: &TensorView) -> Result<Vec<i64>> {
+    if tensor.dtype() != Dtype::I64 {
+        bail!("unsupported dtype {:?}, expected I64", tensor.dtype())
+    }
+    Ok(tensor.data().as_chunks::<8>().0.iter().map(|b| i64::from_le_bytes(*b)).collect())
 }

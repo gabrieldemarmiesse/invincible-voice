@@ -4,10 +4,8 @@
 //! between frames.
 
 mod config;
-#[allow(dead_code)]
 mod defaults;
 mod rng;
-#[allow(dead_code)]
 mod text;
 mod tokenizer;
 mod weights;
@@ -24,7 +22,7 @@ use std::sync::Arc;
 use text::{TextOptions, prepare_text_prompt, split_into_best_sentences};
 use tokenizer::{SharedTokenizer, Tokenizer};
 use wasm_bindgen::prelude::*;
-use xn::{Tensor, WithDTypeF};
+use xn::Tensor;
 
 type Q = xn::Unquantized<f32, xn::CpuDevice>;
 type T = Tensor<f32, xn::CpuDevice>;
@@ -50,7 +48,6 @@ struct Chunk {
     max_gen_len: usize,
     frames_after_eos: usize,
     eos_step: Option<usize>,
-    fade_in: bool,
 }
 
 #[wasm_bindgen]
@@ -61,9 +58,6 @@ pub struct PocketTts {
     tokenizer: Arc<Tokenizer>,
     text_options: TextOptions,
     rng: NoiseRng,
-    num_layers: usize,
-    num_kv_heads: usize,
-    head_dim: usize,
     voice: Option<StreamingTransformerState<f32, xn::CpuDevice>>,
     pending: VecDeque<String>,
     chunk: Option<Chunk>,
@@ -71,7 +65,7 @@ pub struct PocketTts {
 
 #[wasm_bindgen]
 impl PocketTts {
-    /// `language` is one of the embedded configs (`french`, `german`, `english`), `weights` its
+    /// `language` is one of the embedded configs (`french`, `english`...), `weights` its
     /// `model.safetensors` and `tokenizer_json` its `tokenizer.json`.
     #[wasm_bindgen(constructor)]
     pub fn new(language: &str, weights: Vec<u8>, tokenizer_json: &[u8]) -> Result<PocketTts, JsError> {
@@ -99,13 +93,9 @@ impl PocketTts {
         let has_encoder = vb.contains("mimi.encoder.model.0.conv.weight")
             && vb.contains(ptts::loader::SPEAKER_PROJ_WEIGHT);
         let encoder = if has_encoder { Some(MimiEnc::<Q>::load(&vb, &ptts_config)?) } else { None };
-        let transformer = &config.flow_lm.transformer;
         Ok(Self {
-            num_layers: transformer.num_layers,
-            num_kv_heads: transformer.num_kv_heads(),
-            head_dim: transformer.head_dim(),
             text_options: TextOptions::from_config(&config),
-            rng: NoiseRng::new(config.default_temperature, None)?,
+            rng: NoiseRng::new(config.default_temperature)?,
             config,
             model,
             encoder,
@@ -116,18 +106,7 @@ impl PocketTts {
         })
     }
 
-    #[wasm_bindgen(getter, js_name = sampleRate)]
-    pub fn sample_rate(&self) -> usize {
-        self.config.mimi.sample_rate
-    }
-
-    /// Whether the weights hold the speaker encoder, which only the gated checkpoint has.
-    #[wasm_bindgen(getter, js_name = canCloneVoices)]
-    pub fn can_clone_voices(&self) -> bool {
-        self.encoder.is_some()
-    }
-
-    /// Clones a voice from mono audio at `sampleRate`, and returns its state as the
+    /// Clones a voice from mono 24 kHz audio, and returns its state as the
     /// `.safetensors` bytes `pocket-tts export-voice` writes, to keep and pass to `setVoice`.
     #[wasm_bindgen(js_name = exportVoice)]
     pub fn export_voice(&self, audio: &[f32]) -> Result<Vec<u8>, JsError> {
@@ -176,6 +155,10 @@ impl PocketTts {
 }
 
 impl PocketTts {
+    fn sample_rate(&self) -> usize {
+        self.config.mimi.sample_rate
+    }
+
     fn voice_from_audio(&self, audio: &[f32]) -> Result<StreamingTransformerState<f32, xn::CpuDevice>> {
         let Some(encoder) = self.encoder.as_ref() else {
             bail!("these weights have no voice cloning: load those of kyutai/pocket-tts")
@@ -208,7 +191,7 @@ impl PocketTts {
             let mut bytes = Vec::with_capacity(2 * b * t * h * d * 4);
             for cache in [&state.k_cache, &state.v_cache] {
                 let values = cache.narrow(1, 0..t)?.contiguous()?.to_vec()?;
-                bytes.extend(values.iter().flat_map(|v| v.to_f32().to_le_bytes()));
+                bytes.extend(values.iter().flat_map(|v| v.to_le_bytes()));
             }
             let module = format!("transformer.layers.{i}.self_attn");
             tensors.push((format!("{module}/cache"), safetensors::Dtype::F32, vec![2, b, t, h, d], bytes));
@@ -227,8 +210,10 @@ impl PocketTts {
     /// As `TtsModel::import_state` of the binary.
     fn import_voice(&self, bytes: &[u8]) -> Result<StreamingTransformerState<f32, xn::CpuDevice>> {
         let file = safetensors::SafeTensors::deserialize(bytes).context("not a voice .safetensors")?;
-        let mut layer_states = Vec::with_capacity(self.num_layers);
-        for i in 0..self.num_layers {
+        let transformer = &self.config.flow_lm.transformer;
+        let (num_kv_heads, head_dim) = (transformer.num_kv_heads(), transformer.head_dim());
+        let mut layer_states = Vec::with_capacity(transformer.num_layers);
+        for i in 0..transformer.num_layers {
             let module = format!("transformer.layers.{i}.self_attn");
             let cache_name = format!("{module}/cache");
             let cache = file
@@ -238,23 +223,14 @@ impl PocketTts {
             let [2, b, capacity, h, d] = shape[..] else {
                 bail!("{cache_name} has shape {shape:?}, expected [2, batch, time, heads, dim]")
             };
-            if b != 1 || h != self.num_kv_heads || d != self.head_dim {
+            if b != 1 || h != num_kv_heads || d != head_dim {
                 bail!(
-                    "{cache_name} has shape {shape:?}, this model needs [2, 1, _, {}, {}]",
-                    self.num_kv_heads,
-                    self.head_dim
+                    "{cache_name} has shape {shape:?}, this model needs [2, 1, _, {num_kv_heads}, {head_dim}]"
                 )
             }
-            let cache = weights::bytes_to_f32(cache.dtype(), cache.data())?;
-            // States written before the offset was stored hold the position in the length of
-            // `current_end`.
-            let used = if let Ok(offset) = file.tensor(&format!("{module}/offset")) {
-                weights::bytes_to_i64(offset.dtype(), offset.data())?.first().copied().unwrap_or(0) as usize
-            } else if let Ok(current_end) = file.tensor(&format!("{module}/current_end")) {
-                current_end.shape().first().copied().unwrap_or(0)
-            } else {
-                capacity
-            };
+            let cache = weights::read_f32(&cache)?;
+            let offset = weights::read_i64(&file.tensor(&format!("{module}/offset"))?)?;
+            let used = offset.first().copied().unwrap_or(0) as usize;
             if used > capacity {
                 bail!("{module}/offset is {used}, past the {capacity} cached positions")
             }
@@ -302,7 +278,6 @@ impl PocketTts {
             max_gen_len,
             frames_after_eos,
             eos_step: None,
-            fade_in: true,
         })
     }
 
@@ -346,13 +321,12 @@ impl PocketTts {
         let mut pcm = audio.to_vec()?;
         // A fresh Mimi decoder state puts a small step in its first samples, heard as a click
         // at the start of every chunk: fade the first 5 ms in.
-        if chunk.fade_in {
+        if step == 0 {
             let fade_len = sample_rate / 200;
             let n = fade_len.min(pcm.len());
             for (i, sample) in pcm[..n].iter_mut().enumerate() {
                 *sample *= if fade_len > 1 { i as f32 / (fade_len - 1) as f32 } else { 0.0 };
             }
-            chunk.fade_in = false;
         }
         Ok(Some(pcm))
     }

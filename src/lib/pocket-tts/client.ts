@@ -6,11 +6,16 @@
 // speaker encoder runs once per language.
 import { authFetch } from "@/lib/auth-fetch";
 import { supabase } from "@/integrations/supabase/client";
-import { pocketFileKey, pocketFiles, type PocketFiles, type PocketLanguage } from "./models";
+import {
+  pocketFileKey,
+  pocketFiles,
+  POCKET_SAMPLE_RATE,
+  type PocketFile,
+  type PocketLanguage,
+} from "./models";
 import type { WorkerReply, WorkerRequest } from "./protocol";
 
 const CACHE_NAME = "pocket-tts-v1";
-const SAMPLE_RATE = 24000;
 const LOCAL = "https://pocket-tts.invalid/users";
 
 export type DownloadProgress = { loaded: number; total: number };
@@ -29,27 +34,34 @@ async function cachedBytes(key: string): Promise<ArrayBuffer | null> {
   return hit ? hit.arrayBuffer() : null;
 }
 
-async function storeBytes(key: string, bytes: ArrayBuffer | Blob) {
-  await (await openCache())?.put(key, new Response(bytes)).catch((e) => {
-    // Usually the storage quota: the next use downloads again.
+/** False when the browser refuses, usually because its storage quota is reached. */
+async function storeBytes(key: string, bytes: ArrayBuffer): Promise<boolean> {
+  const cache = await openCache();
+  if (!cache) return false;
+  try {
+    await cache.put(key, new Response(bytes));
+    return true;
+  } catch (e) {
     console.warn("pocket-tts: could not cache", key, e);
-  });
+    return false;
+  }
 }
 
 async function readWithProgress(
   response: Response,
-  onChunk: (n: number) => void,
+  onProgress?: (p: DownloadProgress) => void,
 ): Promise<ArrayBuffer> {
   if (!response.body) return response.arrayBuffer();
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
+  const total = Number(response.headers.get("content-length") ?? 0);
   let size = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     chunks.push(value);
     size += value.length;
-    onChunk(value.length);
+    onProgress?.({ loaded: size, total: Math.max(total, size) });
   }
   const bytes = new Uint8Array(size);
   let at = 0;
@@ -60,46 +72,32 @@ async function readWithProgress(
   return bytes.buffer;
 }
 
-/** The files of a language, from the cache or downloaded once. */
-async function languageFiles(
-  language: PocketLanguage,
+/** A model file, from the cache, or downloaded from `url` when it is not its public one. */
+async function fileBytes(
+  file: PocketFile,
+  url?: () => Promise<string>,
   onProgress?: (p: DownloadProgress) => void,
-): Promise<Record<keyof PocketFiles, ArrayBuffer>> {
-  const files = pocketFiles(language);
-  const names = Object.keys(files) as Array<keyof PocketFiles>;
-  const found = await Promise.all(names.map((name) => cachedBytes(pocketFileKey(files[name]))));
-  if (found.every(Boolean)) return Object.fromEntries(names.map((n, i) => [n, found[i]!])) as never;
-
-  const r = await authFetch(`/api/pocket-tts?lang=${language}`);
-  const body = (await r.json().catch(() => ({}))) as {
-    files?: Record<keyof PocketFiles, { key: string; url: string }>;
-    error?: string;
-  };
-  if (!r.ok || !body.files) throw new Error("local_voice_download");
-  const signed = body.files;
-
-  const responses = await Promise.all(
-    names.map((name, i) => (found[i] ? null : fetch(signed[name].url))),
-  );
-  let total = 0;
-  for (const response of responses) {
-    if (response && !response.ok) throw new Error("local_voice_download");
-    total += Number(response?.headers.get("content-length") ?? 0);
+): Promise<ArrayBuffer> {
+  const key = pocketFileKey(file);
+  const hit = await cachedBytes(key);
+  if (hit) return hit;
+  try {
+    const response = await fetch(url ? await url() : key);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const bytes = await readWithProgress(response, onProgress);
+    // When it cannot be kept, the next load downloads it again.
+    await storeBytes(key, bytes);
+    return bytes;
+  } catch (e) {
+    console.error("pocket-tts: download failed", key, e);
+    throw new Error("local_voice_download");
   }
-  let loaded = 0;
-  const bytes = await Promise.all(
-    names.map(async (name, i) => {
-      const response = responses[i];
-      if (!response) return found[i]!;
-      const data = await readWithProgress(response, (n) => {
-        loaded += n;
-        onProgress?.({ loaded, total: Math.max(total, loaded) });
-      });
-      await storeBytes(pocketFileKey(files[name]), data);
-      return data;
-    }),
-  );
-  return Object.fromEntries(names.map((n, i) => [n, bytes[i]])) as never;
+}
+
+async function signedWeightsUrl(language: PocketLanguage): Promise<string> {
+  const r = await authFetch(`/api/pocket-tts?lang=${language}`);
+  if (!r.ok) throw new Error(`/api/pocket-tts: HTTP ${r.status}`);
+  return ((await r.json()) as { url: string }).url;
 }
 
 // One worker for the page, holding the model of one language at a time.
@@ -107,39 +105,47 @@ let worker: Worker | null = null;
 let nextId = 1;
 const pending = new Map<
   number,
-  { resolve: (r: WorkerReply) => void; reject: (e: Error) => void }
+  {
+    resolve: (r: WorkerReply) => void;
+    reject: (e: Error) => void;
+    onFrame?: ((pcm: Float32Array) => void) | undefined;
+  }
 >();
-const frameListeners = new Map<number, (pcm: Float32Array) => void>();
-let loaded: { language: PocketLanguage; canClone: boolean } | null = null;
+let loaded: PocketLanguage | null = null;
 let voiceKey: string | null = null;
 // Loads, clones and speech go one after the other: the model is a single state machine.
 let queue: Promise<unknown> = Promise.resolve();
+
+/** After a crash, usually out of memory: start over with a fresh worker next time. */
+function crashed() {
+  worker?.terminate();
+  worker = null;
+  loaded = null;
+  voiceKey = null;
+  for (const entry of pending.values()) entry.reject(new Error("local_voice_crashed"));
+  pending.clear();
+}
 
 function getWorker(): Worker {
   if (worker) return worker;
   worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
-    if (data.type === "frame") {
-      frameListeners.get(data.id)?.(data.pcm);
-      return;
-    }
     const entry = pending.get(data.id);
     if (!entry) return;
+    if (data.type === "frame") {
+      entry.onFrame?.(data.pcm);
+      return;
+    }
+    if (data.type === "error" && data.fatal) {
+      console.error("pocket-tts: crashed", data.message);
+      crashed();
+      return;
+    }
     pending.delete(data.id);
-    frameListeners.delete(data.id);
     if (data.type === "error") entry.reject(new Error(data.message));
     else entry.resolve(data);
   };
-  worker.onerror = (e) => {
-    // A crash, usually out of memory: start over with a fresh worker next time.
-    for (const entry of pending.values()) entry.reject(new Error("local_voice_crashed"));
-    pending.clear();
-    frameListeners.clear();
-    worker?.terminate();
-    worker = null;
-    loaded = null;
-    voiceKey = null;
-  };
+  worker.onerror = crashed;
   return worker;
 }
 
@@ -153,14 +159,18 @@ function send(
   request: Request,
   transfer: Transferable[] = [],
   onFrame?: (pcm: Float32Array) => void,
-) {
+): Promise<WorkerReply> {
   const id = nextId++;
-  const promise = new Promise<WorkerReply>((resolve, reject) =>
-    pending.set(id, { resolve, reject }),
-  );
-  if (onFrame) frameListeners.set(id, onFrame);
-  getWorker().postMessage({ ...request, id }, transfer);
-  return { id, promise };
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject, onFrame });
+    getWorker().postMessage({ ...request, id }, transfer);
+  });
+}
+
+async function clone(pcm: Float32Array): Promise<ArrayBuffer> {
+  const reply = await send({ type: "clone", pcm });
+  if (reply.type !== "cloned") throw new Error("local_voice_clone");
+  return reply.voice;
 }
 
 function exclusive<T>(task: () => Promise<T>): Promise<T> {
@@ -170,16 +180,20 @@ function exclusive<T>(task: () => Promise<T>): Promise<T> {
 }
 
 async function ensureModel(language: PocketLanguage, onProgress?: (p: DownloadProgress) => void) {
-  if (loaded?.language === language) return loaded;
-  const files = await languageFiles(language, onProgress);
-  const reply = await send(
-    { type: "load", language, weights: files.weights, tokenizer: files.tokenizer },
-    [files.weights, files.tokenizer],
-  ).promise;
-  if (reply.type !== "loaded") throw new Error("local_voice_load");
-  loaded = { language, canClone: reply.canClone };
+  if (loaded === language) return;
+  const files = pocketFiles(language);
+  const [weights, tokenizer] = await Promise.all([
+    // Nearly all of the download, so its progress stands for the whole.
+    fileBytes(files.weights, () => signedWeightsUrl(language), onProgress),
+    fileBytes(files.tokenizer),
+    // Not needed yet, but then the language also speaks without network.
+    fileBytes(files.voice),
+  ]);
+  // The worker drops the previous model first, even if this one then fails to load.
+  loaded = null;
   voiceKey = null;
-  return loaded;
+  await send({ type: "load", language, weights, tokenizer }, [weights, tokenizer]);
+  loaded = language;
 }
 
 async function currentUserId(): Promise<string | null> {
@@ -194,95 +208,56 @@ const stateKey = (userId: string, language: PocketLanguage) =>
 /** The voice state to speak `language` with: the user's own voice when there is one. */
 async function ensureVoice(language: PocketLanguage) {
   const userId = await currentUserId();
-  const own = userId ? await cachedBytes(sampleKey(userId)) : null;
-  const key =
-    own && userId ? stateKey(userId, language) : pocketFileKey(pocketFiles(language).voice);
+  const sample = userId ? await cachedBytes(sampleKey(userId)) : null;
+  const file = pocketFiles(language).voice;
+  const key = userId && sample ? stateKey(userId, language) : pocketFileKey(file);
   if (voiceKey === key) return;
-  let state = await cachedBytes(key);
-  if (!state && own && userId) {
-    const reply = await send({ type: "clone", pcm: new Float32Array(own) }).promise;
-    if (reply.type !== "cloned") throw new Error("local_voice_clone");
-    state = reply.voice;
-    await storeBytes(key, state.slice(0));
+  let state: ArrayBuffer;
+  if (sample) {
+    const cached = await cachedBytes(key);
+    state = cached ?? (await clone(new Float32Array(sample)));
+    if (!cached) await storeBytes(key, state);
+  } else {
+    state = await fileBytes(file);
   }
-  if (!state) throw new Error("local_voice_download");
-  await send({ type: "voice", voice: state }, [state]).promise;
+  await send({ type: "voice", voice: state }, [state]);
   voiceKey = key;
 }
 
-export type LocalSpeech = {
-  sampleRate: number;
-  chunks: AsyncIterable<Float32Array>;
-  stop: () => void;
-};
-
-/** Speaks `text` on the device. Audio comes in 80 ms frames as they are generated. */
-export async function speakLocally(
+/**
+ * Speaks `text` on the device, until `signal` aborts. Resolves once the model is loaded, with the
+ * audio in 80 ms frames as they are generated.
+ */
+export function speakLocally(
   language: PocketLanguage,
   text: string,
   signal: AbortSignal,
-): Promise<LocalSpeech> {
-  const queued: Float32Array[] = [];
-  let wake: (() => void) | null = null;
-  let finished = false;
-  let failure: Error | null = null;
-  let speechId: number | null = null;
-  const notify = () => {
-    wake?.();
-    wake = null;
-  };
-  let begun = () => {};
-  const begin = new Promise<void>((resolve) => (begun = resolve));
-
-  const started = exclusive(async () => {
-    await ensureModel(language);
-    await ensureVoice(language);
-    if (signal.aborted) throw new DOMException("Stopped", "AbortError");
-    const { id, promise } = send({ type: "speak", text }, [], (pcm) => {
-      queued.push(pcm);
-      notify();
-    });
-    speechId = id;
-    begun();
-    // Holds the queue until the whole text is spoken or stopped.
-    await promise.then(
-      () => undefined,
-      (e: Error) => {
-        failure = e;
-      },
-    );
-    finished = true;
-    notify();
-  });
-
-  const stop = () => {
-    if (speechId !== null && !finished) void send({ type: "stop" }).promise.catch(() => undefined);
-    finished = true;
-    notify();
-  };
-  signal.addEventListener("abort", stop, { once: true });
-
-  // Wait until loading is over and generation has begun, so that load errors surface here.
-  await Promise.race([started, begin]);
-
-  async function* chunks() {
-    for (;;) {
-      if (queued.length) {
-        yield queued.shift()!;
-        continue;
+): Promise<ReadableStream<Float32Array>> {
+  return new Promise((begun, failed) => {
+    // Holds the queue until the whole text is generated or stopped.
+    exclusive(async () => {
+      await ensureModel(language);
+      await ensureVoice(language);
+      if (signal.aborted) throw new DOMException("Stopped", "AbortError");
+      let controller!: ReadableStreamDefaultController<Float32Array>;
+      begun(new ReadableStream({ start: (c) => void (controller = c) }));
+      const stop = () => void send({ type: "stop" }).catch(() => undefined);
+      signal.addEventListener("abort", stop, { once: true });
+      try {
+        await send({ type: "speak", text }, [], (pcm) => controller.enqueue(pcm));
+        controller.close();
+      } catch (e) {
+        controller.error(e);
+      } finally {
+        signal.removeEventListener("abort", stop);
       }
-      if (failure) throw failure;
-      if (finished) return;
-      await new Promise<void>((resolve) => (wake = resolve));
-    }
-  }
-
-  return { sampleRate: SAMPLE_RATE, chunks: chunks(), stop };
+    }).catch(failed);
+  });
 }
 
 /** Decodes a recording or file to mono at the model's sample rate. */
 async function decodeSample(file: Blob): Promise<Float32Array> {
-  const context = new OfflineAudioContext(1, 1, SAMPLE_RATE);
+  const context = new OfflineAudioContext(1, 1, POCKET_SAMPLE_RATE);
   const buffer = await context.decodeAudioData(await file.arrayBuffer());
   const mono = new Float32Array(buffer.length);
   for (let c = 0; c < buffer.numberOfChannels; c++) {
@@ -309,24 +284,23 @@ export async function createOwnLocalVoice(
   const userId = await currentUserId();
   if (!userId) throw new Error("unauthorized");
   const pcm = await decodeSample(file);
-  if (pcm.length < SAMPLE_RATE * 5) throw new Error("sample_too_short");
+  if (pcm.length < POCKET_SAMPLE_RATE * 5) throw new Error("sample_too_short");
   await exclusive(async () => {
-    const model = await ensureModel(language, onProgress);
-    if (!model.canClone) throw new Error("local_voice_clone");
-    const reply = await send({ type: "clone", pcm: pcm.slice() }).promise;
-    if (reply.type !== "cloned") throw new Error("local_voice_clone");
-    await deleteStates(userId);
-    await storeBytes(sampleKey(userId), pcm.buffer as ArrayBuffer);
-    await storeBytes(stateKey(userId, language), reply.voice);
+    await ensureModel(language, onProgress);
+    const state = await clone(pcm);
+    // The previous voice stays until the new one is made and kept.
+    if (!(await storeBytes(sampleKey(userId), pcm.buffer as ArrayBuffer)))
+      throw new Error("local_voice_storage");
     voiceKey = null;
+    await deleteFiles((url) => url !== sampleKey(userId) && url.startsWith(`${LOCAL}/${userId}/`));
+    await storeBytes(stateKey(userId, language), state);
   });
 }
 
-async function deleteStates(userId: string) {
+async function deleteFiles(matches: (url: string) => boolean) {
   const cache = await openCache();
-  if (!cache) return;
-  for (const request of await cache.keys()) {
-    if (request.url.startsWith(`${LOCAL}/${userId}/`)) await cache.delete(request);
+  for (const request of (await cache?.keys()) ?? []) {
+    if (matches(request.url)) await cache?.delete(request);
   }
 }
 
@@ -334,15 +308,7 @@ export async function deleteOwnLocalVoice(): Promise<void> {
   const userId = await currentUserId();
   if (!userId) return;
   await exclusive(async () => {
-    await deleteStates(userId);
+    await deleteFiles((url) => url.startsWith(`${LOCAL}/${userId}/`));
     voiceKey = null;
   });
-}
-
-/** Downloads a language ahead of time, for use without network later. */
-export function prepareLocalVoice(
-  language: PocketLanguage,
-  onProgress?: (p: DownloadProgress) => void,
-) {
-  return exclusive(() => ensureModel(language, onProgress).then(() => ensureVoice(language)));
 }

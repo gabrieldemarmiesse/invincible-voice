@@ -132,9 +132,9 @@ export function ProfileSettings() {
   // As activeVoice on the server: an incomplete ElevenLabs or Gradium setup speaks with Pocket TTS.
   const voiceReady =
     pocket ||
-    form.voice_provider === "gradium"
+    (form.voice_provider === "gradium"
       ? hasGradiumKey && !!form.gradium_voice_id.trim()
-      : hasElKey && !!form.voice_id.trim();
+      : hasElKey && !!form.voice_id.trim());
   useEffect(() => {
     if (!showLibrary) return;
     let cancelled = false;
@@ -635,6 +635,8 @@ const LOCAL_ERRORS: Record<string, string> = {
   local_voice_download: `Le téléchargement a échoué. Vérifiez votre connexion : il faut environ ${POCKET_DOWNLOAD_MB} Mo.`,
   local_voice_crashed:
     "Cet appareil n'a pas assez de mémoire disponible. Fermez d'autres onglets et réessayez.",
+  local_voice_storage:
+    "Le navigateur n'a pas pu garder votre voix : son espace de stockage est plein ou bloqué. Libérez de la place et réessayez.",
   EncodingError: "Ce fichier n'a pas pu être lu. Essayez un autre enregistrement.",
 };
 

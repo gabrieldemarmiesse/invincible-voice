@@ -5,12 +5,12 @@ export class PocketTts {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Clones a voice from mono audio at `sampleRate`, and returns its state as the
+     * Clones a voice from mono 24 kHz audio, and returns its state as the
      * `.safetensors` bytes `pocket-tts export-voice` writes, to keep and pass to `setVoice`.
      */
     exportVoice(audio: Float32Array | number[]): Uint8Array;
     /**
-     * `language` is one of the embedded configs (`french`, `german`, `english`), `weights` its
+     * `language` is one of the embedded configs (`french`, `english`...), `weights` its
      * `model.safetensors` and `tokenizer_json` its `tokenizer.json`.
      */
     constructor(language: string, weights: Uint8Array | number[], tokenizer_json: Uint8Array | number[]);
@@ -29,11 +29,6 @@ export class PocketTts {
      */
     step(): Float32Array | undefined;
     stop(): void;
-    /**
-     * Whether the weights hold the speaker encoder, which only the gated checkpoint has.
-     */
-    readonly canCloneVoices: boolean;
-    readonly sampleRate: number;
 }
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -41,10 +36,8 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_pockettts_free: (a: number, b: number) => void;
-    readonly pockettts_canCloneVoices: (a: number) => number;
     readonly pockettts_exportVoice: (a: number, b: number, c: number) => [number, number, number, number];
     readonly pockettts_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
-    readonly pockettts_sampleRate: (a: number) => number;
     readonly pockettts_setVoice: (a: number, b: number, c: number) => [number, number];
     readonly pockettts_start: (a: number, b: number, c: number) => [number, number, number];
     readonly pockettts_step: (a: number) => [number, number, number, number];

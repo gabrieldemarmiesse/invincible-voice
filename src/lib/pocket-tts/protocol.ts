@@ -15,8 +15,8 @@ export type WorkerRequest =
   | { type: "stop"; id: number };
 
 export type WorkerReply =
-  | { type: "loaded"; id: number; sampleRate: number; canClone: boolean }
   | { type: "cloned"; id: number; voice: ArrayBuffer }
   | { type: "frame"; id: number; pcm: Float32Array }
   | { type: "done"; id: number }
-  | { type: "error"; id: number; message: string };
+  /** `fatal`: the WebAssembly instance is unusable, usually out of memory. */
+  | { type: "error"; id: number; message: string; fatal: boolean };
