@@ -95,13 +95,17 @@ export function PillGroup({
   options,
   value,
   onChange,
+  label,
+  disabled = false,
 }: {
-  options: { value: string; label: string }[];
+  options: readonly { value: string; label: string }[];
   value: string;
   onChange: (v: string) => void;
+  label?: string;
+  disabled?: boolean;
 }) {
   return (
-    <div className="inline-flex rounded-full border-2 p-1" role="group">
+    <div className="flex max-w-full flex-wrap gap-1 rounded-[26px] border-2 p-1" role="group" aria-label={label}>
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -109,10 +113,12 @@ export function PillGroup({
             key={o.value}
             type="button"
             aria-pressed={active}
+            disabled={disabled}
             onClick={() => onChange(o.value)}
-            className="min-h-[40px] rounded-full px-4 text-[15px] font-medium transition-colors"
+            className="min-w-0 max-w-full min-h-[48px] rounded-full px-4 text-center text-[16px] font-medium [overflow-wrap:anywhere] transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ask disabled:cursor-not-allowed disabled:opacity-40"
             style={{ background: active ? "var(--ink)" : "transparent", color: active ? "var(--paper)" : "var(--ink)" }}
           >
+            {active && <span aria-hidden="true" className="mr-1.5">✓</span>}
             {o.label}
           </button>
         );

@@ -289,9 +289,11 @@ function DirePage() {
           <PillGroup
             options={LANGUAGE_OPTIONS}
             value={lang}
+            label={lang === "de" ? "Sprache" : lang === "fr" ? "Langue" : "Language"}
             onChange={(v) => setLang(v as Lang)}
           />
           <PillGroup
+            label="Mode"
             options={[
               { value: "asis", label: lang === "de" ? "Unverändert" : lang === "fr" ? "Tel quel" : "As is" },
               { value: "improve", label: lang === "de" ? "Verbessern" : lang === "fr" ? "Améliorer" : "Improve" },

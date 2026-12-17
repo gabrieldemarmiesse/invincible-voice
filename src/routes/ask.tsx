@@ -318,9 +318,11 @@ function Index() {
           <PillGroup
             options={LANGUAGE_OPTIONS}
             value={lang}
+            label={lang === "de" ? "Sprache" : lang === "fr" ? "Langue" : "Language"}
             onChange={(v) => setLang(v as Lang)}
           />
           <PillGroup
+            label={lang === "de" ? "Antwortlänge" : lang === "fr" ? "Longueur de réponse" : "Answer length"}
             options={[
               { value: "brief", label: lang === "de" ? "Kurz" : lang === "fr" ? "Bref" : "Brief" },
               { value: "long", label: lang === "de" ? "Lang" : "Long" },

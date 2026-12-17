@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { AppHeader, ModeTabs } from "@/components/Brand";
+import { AppHeader, ModeTabs, PillGroup } from "@/components/Brand";
 import { FavoriteStar, useFavorites } from "@/components/FavoritesProvider";
 import FullscreenReader from "@/components/FullscreenReader";
 import { createVoicePlayer, type VoicePlayer } from "@/lib/streaming-voice";
@@ -63,12 +63,16 @@ function FavoritesPage() {
         {group.items.map((item) => <li key={item.id} className="rounded-[28px] border-2 p-5 sm:p-7" style={{ background: "var(--white)" }}>
           <p className="mb-3 text-[15px]" style={{ color: "var(--muted)" }}>{item.mode === "ask" ? "Demandez-moi" : "Je veux te dire"}</p>
           <p className="font-display whitespace-pre-wrap break-words text-[28px] leading-snug sm:text-[36px]">{item.sentence}</p>
-          <label className="mt-5 flex flex-wrap items-center gap-3 text-[18px]" htmlFor={`favorite-category-${item.id}`}>
-            Catégorie
-            <select id={`favorite-category-${item.id}`} className="field min-h-[48px] w-full sm:w-auto" value={item.category} disabled={favorites.pending || favorites.error} onChange={(event) => { if (isFavoriteCategory(event.target.value)) favorites.setCategory(item.id, event.target.value); }}>
-              {FAVORITE_CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
-            </select>
-          </label>
+          <div className="mt-5">
+            <span className="mb-2 block text-[18px] font-medium">Catégorie</span>
+            <PillGroup
+              label="Catégorie"
+              options={FAVORITE_CATEGORIES}
+              value={item.category}
+              disabled={favorites.pending || favorites.error}
+              onChange={(value) => { if (isFavoriteCategory(value)) favorites.setCategory(item.id, value); }}
+            />
+          </div>
           <div className="mt-5 flex flex-wrap justify-end gap-3">
             <FavoriteStar sentence={item.sentence} mode={item.mode === "ask" ? "ask" : "dire"} />
             <button type="button" className="btn btn-secondary" onClick={() => setFullscreen({ text: item.sentence, rotated: false })}>Plein écran</button>
